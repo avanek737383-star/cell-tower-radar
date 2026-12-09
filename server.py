@@ -33,6 +33,98 @@ CARRIER_COLORS = {
     "Other": "#8b5cf6"       # Violet
 }
 
+# Environment attenuation model (Dec 2026 overhaul): the path-loss estimator is
+# an outdoor line-of-sight model. Real reception indoors is far weaker, so the
+# UI lets the user pick the environment and the estimate is labeled with it.
+ENV_ATTENUATION_DB = {"outdoor": 0.0, "indoor": 18.0, "deep": 30.0}
+ENV_LABELS = {
+    "outdoor": "Est. outdoor signal",
+    "indoor": "Est. indoor signal",
+    "deep": "Est. deep-indoor signal",
+}
+
+
+def normalize_env(env):
+    e = str(env or "outdoor").strip().lower()
+    return e if e in ENV_ATTENUATION_DB else "outdoor"
+
+
+MCC_COUNTRIES = {
+    302: "Canada",
+    310: "United States", 311: "United States", 312: "United States",
+    313: "United States", 314: "United States", 315: "United States",
+    316: "United States",
+}
+MCC_COUNTRY_SHORT = {"Canada": "Canada", "United States": "US"}
+
+
+def country_for_mcc(mcc):
+    try:
+        return MCC_COUNTRIES.get(int(mcc))
+    except (TypeError, ValueError):
+        return None
+
+
+def country_for_latlon(lat, lon):
+    """Coarse country guess from coordinates (only used as a roaming hint)."""
+    try:
+        lat = float(lat)
+        lon = float(lon)
+    except (TypeError, ValueError):
+        return None
+    if 18.0 <= lat <= 22.6 and -161.0 <= lon <= -154.7:
+        return "United States"  # Hawaii
+    if 51.0 <= lat <= 71.6 and -180.0 <= lon <= -129.5:
+        return "United States"  # Alaska
+    if -141.1 <= lon <= -52.0:
+        if lat >= 49.0:
+            return "Canada"
+        if lat >= 47.8 and -95.2 < lon <= -89.0:
+            return "Canada"
+        if lat >= 46.4 and -89.0 < lon <= -84.6:
+            return "Canada"
+        if lat >= 43.6 and -84.6 < lon <= -76.0:
+            return "Canada"
+        if lat >= 45.0 and -76.0 < lon <= -52.0:
+            return "Canada"
+    if 24.5 <= lat <= 49.5 and -125.0 <= lon <= -66.9:
+        return "United States"
+    return None
+
+
+# Known MCC/MNC -> carrier mappings (US + Canada) for OpenCellID data
+MNC_CARRIERS = {
+    (310, 410): "AT&T", (310, 150): "AT&T", (310, 170): "AT&T",
+    (310, 380): "AT&T", (310, 560): "AT&T", (310, 680): "AT&T",
+    (311, 480): "Verizon", (310, 590): "Verizon", (311, 110): "Verizon",
+    (310, 260): "T-Mobile", (310, 120): "T-Mobile", (310, 160): "T-Mobile",
+    (310, 200): "T-Mobile", (310, 210): "T-Mobile", (310, 220): "T-Mobile",
+    (310, 230): "T-Mobile", (310, 240): "T-Mobile", (310, 250): "T-Mobile",
+    (310, 270): "T-Mobile", (310, 310): "T-Mobile", (310, 490): "T-Mobile",
+    (310, 660): "T-Mobile", (310, 800): "T-Mobile",
+    (311, 220): "US Cellular", (311, 580): "US Cellular",
+    (302, 220): "Telus", (302, 221): "Telus", (302, 653): "Telus",
+    (302, 610): "Bell", (302, 651): "Bell", (302, 690): "Bell",
+    (302, 720): "Rogers", (302, 721): "Rogers",
+    (302, 780): "SaskTel",
+    (302, 500): "Freedom Mobile", (302, 490): "Freedom Mobile",
+}
+# Real MCC/MNC for carriers we may infer from OSM tags
+CARRIER_MCC_MNC = {
+    "AT&T": (310, 410),
+    "Verizon": (311, 480),
+    "T-Mobile": (310, 260),
+    "US Cellular": (311, 220),
+}
+RADIO_LABELS = {"LTE": "4G LTE", "NR": "5G NR", "UMTS": "3G UMTS", "GSM": "2G GSM", "CDMA": "CDMA"}
+
+
+def carrier_for_mnc(mcc, net):
+    try:
+        return MNC_CARRIERS.get((int(mcc), int(net)))
+    except (TypeError, ValueError):
+        return None
+
 OVERPASS_MIRRORS = [
     "https://overpass-api.de/api/interpreter",
     "https://lz4.overpass-api.de/api/interpreter",
@@ -74,6 +166,47 @@ def init_db():
     """)
     c.execute("CREATE INDEX IF NOT EXISTS idx_towers_lat_lon ON towers(lat, lon)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_towers_cell_id ON towers(cell_id)")
+
+    # Overhaul migration (Dec 2026): provenance + inference flags so the UI can
+    # be honest about which records are curated, OSM structures, or measured data.
+    cols = {row[1] for row in c.execute("PRAGMA table_info(towers)")}
+    if "source" not in cols:
+        c.execute("ALTER TABLE towers ADD COLUMN source TEXT NOT NULL DEFAULT 'curated'")
+    if "carrier_inferred" not in cols:
+        c.execute("ALTER TABLE towers ADD COLUMN carrier_inferred INTEGER NOT NULL DEFAULT 0")
+    if "band_inferred" not in cols:
+        c.execute("ALTER TABLE towers ADD COLUMN band_inferred INTEGER NOT NULL DEFAULT 0")
+    c.execute("UPDATE towers SET source='user' WHERE is_user_added=1 AND source='curated'")
+    c.execute(
+        "UPDATE towers SET source='osm', band_inferred=1 "
+        "WHERE (notes LIKE 'OSM %' OR notes='OpenStreetMap Communications Mast/Tower') AND source='curated'"
+    )
+    c.execute("UPDATE towers SET carrier_inferred=1 WHERE source='osm' AND carrier='OSM Telecom'")
+
+    # Phase 2 (Dec 2026): OpenCellID measured cells, populated by
+    # import_opencellid.py. Kept separate from the curated towers table;
+    # the curated rows act as an override layer at query time.
+    c.execute("""
+    CREATE TABLE IF NOT EXISTS cells (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        radio TEXT NOT NULL,
+        mcc INTEGER NOT NULL,
+        net INTEGER,
+        area INTEGER,
+        cell_id INTEGER NOT NULL,
+        lat REAL NOT NULL,
+        lon REAL NOT NULL,
+        range_m INTEGER DEFAULT 0,
+        samples INTEGER DEFAULT 0,
+        avg_signal REAL,
+        source TEXT NOT NULL DEFAULT 'opencellid',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(radio, mcc, net, area, cell_id)
+    )
+    """)
+    c.execute("CREATE INDEX IF NOT EXISTS idx_cells_lat ON cells(lat)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_cells_lon ON cells(lon)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_cells_mcc_net ON cells(mcc, net)")
 
     # Seed initial towers if empty
     c.execute("SELECT COUNT(*) FROM towers")
@@ -139,9 +272,13 @@ def calculate_bearing(lat1, lon1, lat2, lon2):
     return round(bearing, 1)
 
 
-def estimate_signal_strength(dist_m, band_str=""):
+def estimate_signal_strength(dist_m, band_str="", env="outdoor"):
     """
     Estimates RSRP (dBm) and signal bars (1-5) using Log-Distance Path Loss model.
+    The base model is outdoor line-of-sight; `env` applies the environment
+    attenuation (indoor -18 dB, deep indoor -30 dB) before clamping.
+    Quality tiers match the on-page RSRP legend: >-75 excellent, -75..-90 good,
+    -90..-105 fair, below that fringe/weak.
     """
     freq_mhz = 1900.0
     if "700" in band_str or "600" in band_str or "B12" in band_str or "B13" in band_str or "n71" in band_str:
@@ -154,16 +291,17 @@ def estimate_signal_strength(dist_m, band_str=""):
     d = max(dist_m, 20.0)
     path_loss = 20 * math.log10(freq_mhz) + 32 * math.log10(d) - 27.55
     tx_power = 44.0
-    rsrp = round(tx_power - path_loss, 1)
+    atten = ENV_ATTENUATION_DB[normalize_env(env)]
+    rsrp = round(tx_power - path_loss - atten, 1)
     rsrp = max(min(rsrp, -48.0), -125.0)
 
     if rsrp >= -75:
         bars, quality = 5, "EXCELLENT"
-    elif rsrp >= -88:
+    elif rsrp >= -90:
         bars, quality = 4, "GOOD"
-    elif rsrp >= -100:
+    elif rsrp >= -105:
         bars, quality = 3, "FAIR"
-    elif rsrp >= -112:
+    elif rsrp >= -118:
         bars, quality = 2, "WEAK"
     else:
         bars, quality = 1, "MARGINAL"
@@ -192,13 +330,19 @@ def infer_osm_carrier(tags, idx):
 
 
 def infer_osm_radio_and_band(tags, carrier, idx):
+    """Returns (radio, band, radio_inferred). Band strings are always synthesized
+    for OSM structures (OSM has no band data), so callers mark band_inferred=1."""
     tech = " ".join(str(tags.get(k, "")) for k in ("communication:mobile_phone", "telecom", "frequency", "description", "note")).lower()
     if "5g" in tech or "nr" in tech:
         radio = "5G NR"
+        radio_inferred = False
     elif "4g" in tech or "lte" in tech:
         radio = "4G LTE"
+        radio_inferred = False
     else:
+        # No technology hint in the tags at all: this is a rotating guess.
         radio = "5G NR" if idx % 2 == 0 else "4G LTE"
+        radio_inferred = True
 
     if carrier == "AT&T":
         band = "n77 C-Band / B12 LTE (OSM)" if radio == "5G NR" else "B12 / B2 LTE (OSM)"
@@ -208,7 +352,7 @@ def infer_osm_radio_and_band(tags, carrier, idx):
         band = "n41 / n71 5G (OSM)" if radio == "5G NR" else "B2 / B66 LTE (OSM)"
     else:
         band = "Cellular Multi-Band (OSM)"
-    return radio, band
+    return radio, band, radio_inferred
 
 
 def fetch_osm_towers_bbox(south, west, north, east):
@@ -292,16 +436,27 @@ def fetch_osm_towers_bbox(south, west, north, east):
 
             tags = el.get("tags", {})
             carrier = infer_osm_carrier(tags, idx)
-            radio, band = infer_osm_radio_and_band(tags, carrier, idx)
+            radio, band, radio_inferred = infer_osm_radio_and_band(tags, carrier, idx)
             op_label = tags.get("operator") or tags.get("brand") or tags.get("name") or tags.get("description")
             notes = f"OSM {op_label}" if op_label else "OpenStreetMap Communications Mast/Tower"
 
+            # Honest provenance: carrier is "inferred" unless OSM tags named a
+            # real operator; band is always synthesized for OSM structures.
+            carrier_inferred = 1 if (carrier == "OSM Telecom" or radio_inferred) else 0
+            el_lat, el_lon = float(el["lat"]), float(el["lon"])
+            if carrier in CARRIER_MCC_MNC:
+                mcc, net = CARRIER_MCC_MNC[carrier]
+            elif country_for_latlon(el_lat, el_lon) == "Canada":
+                mcc, net = 302, None
+            else:
+                mcc, net = 310, None
+
             c.execute(
                 """
-                INSERT INTO towers (radio, carrier, mcc, net, area, cell_id, lat, lon, range_m, band, power_dbm, notes, is_user_added)
-                VALUES (?, ?, 310, 410, 100, ?, ?, ?, 4500, ?, 44.0, ?, 0)
+                INSERT INTO towers (radio, carrier, mcc, net, area, cell_id, lat, lon, range_m, band, power_dbm, notes, is_user_added, source, carrier_inferred, band_inferred)
+                VALUES (?, ?, ?, ?, 100, ?, ?, ?, 4500, ?, 44.0, ?, 0, 'osm', ?, 1)
                 """,
-                (radio, carrier, osm_id, float(el["lat"]), float(el["lon"]), band, str(notes)[:90]),
+                (radio, carrier, mcc, net, osm_id, el_lat, el_lon, band, str(notes)[:90], carrier_inferred),
             )
             inserted += 1
         conn.commit()
@@ -366,11 +521,86 @@ def spatial_sample_towers(items, south, west, north, east, max_count):
     return sampled
 
 
-def enrich_tower(row, ref_lat, ref_lon):
+def fetch_cells_sites(south, west, north, east, cap=6000):
+    """
+    Cluster OpenCellID `cells` rows in a bbox into tower-like site dicts.
+    Sectors sharing a ~110 m grid cell and network are one physical site.
+    Returns [] when the cells table is empty (import has not run yet).
+    """
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        if west <= east:
+            rows = conn.execute(
+                "SELECT radio, mcc, net, area, cell_id, lat, lon, range_m, samples FROM cells "
+                "WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT ?",
+                (south, north, west, east, cap),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT radio, mcc, net, area, cell_id, lat, lon, range_m, samples FROM cells "
+                "WHERE lat BETWEEN ? AND ? AND (lon >= ? OR lon <= ?) LIMIT ?",
+                (south, north, west, east, cap),
+            ).fetchall()
+        conn.close()
+    except sqlite3.Error:
+        return []
+
+    clusters = {}
+    for row in rows:
+        r = dict(row)
+        key = (round(r["lat"], 3), round(r["lon"], 3), r["mcc"], r["net"])
+        cl = clusters.get(key)
+        w = max(r["samples"] or 0, 1)
+        if cl is None:
+            cl = clusters[key] = {
+                "mcc": r["mcc"], "net": r["net"], "cell_count": 0,
+                "lat_w": 0.0, "lon_w": 0.0, "w_sum": 0,
+                "range_m": 0, "first_cell_id": r["cell_id"], "first_area": r["area"],
+                "radios": {},
+            }
+        cl["cell_count"] += 1
+        cl["lat_w"] += r["lat"] * w
+        cl["lon_w"] += r["lon"] * w
+        cl["w_sum"] += w
+        cl["range_m"] = max(cl["range_m"], r["range_m"] or 0)
+        cl["radios"][r["radio"]] = cl["radios"].get(r["radio"], 0) + w
+
+    sites = []
+    for (glat, glon, mcc, net), cl in clusters.items():
+        # Dominant radio by measurement samples (NR wins ties by dict order of preference below)
+        best_radio = max(cl["radios"].items(), key=lambda kv: (kv[1], 1 if kv[0] == "NR" else 0))[0]
+        radio_label = RADIO_LABELS.get(best_radio, best_radio)
+        carrier = carrier_for_mnc(mcc, net) or "Other"
+        sites.append({
+            "id": f"ocid-{mcc}-{net}-{cl['first_area']}-{cl['first_cell_id']}",
+            "radio": radio_label,
+            "carrier": carrier,
+            "mcc": mcc,
+            "net": net,
+            "area": cl["first_area"],
+            "cell_id": cl["first_cell_id"],
+            "lat": cl["lat_w"] / cl["w_sum"],
+            "lon": cl["lon_w"] / cl["w_sum"],
+            "range_m": cl["range_m"] or 3500,
+            "band": f"{radio_label} (OpenCellID)",
+            "power_dbm": 44.0,
+            "notes": f"OpenCellID measured site · {cl['cell_count']} cell(s)",
+            "is_user_added": 0,
+            "source": "opencellid",
+            "carrier_inferred": 0 if carrier != "Other" else 1,
+            "band_inferred": 1,
+            "cell_count": cl["cell_count"],
+        })
+    return sites
+
+
+def enrich_tower(row, ref_lat, ref_lon, env="outdoor"):
+    env = normalize_env(env)
     r = dict(row)
     dist_m = haversine_distance_m(ref_lat, ref_lon, r["lat"], r["lon"])
     bearing = calculate_bearing(ref_lat, ref_lon, r["lat"], r["lon"])
-    rsrp, bars, quality = estimate_signal_strength(dist_m, r.get("band", ""))
+    rsrp, bars, quality = estimate_signal_strength(dist_m, r.get("band", ""), env)
     r["distance_m"] = round(dist_m, 1)
     r["distance_mi"] = round(dist_m * 0.000621371, 2)
     r["distance_ft"] = round(dist_m * 3.28084)
@@ -379,6 +609,18 @@ def enrich_tower(row, ref_lat, ref_lon):
     r["bars"] = bars
     r["quality"] = quality
     r["carrier_color"] = CARRIER_COLORS.get(r["carrier"], CARRIER_COLORS["Other"])
+    r["env"] = env
+    r["env_label"] = ENV_LABELS[env]
+    r["source"] = r.get("source") or "curated"
+    r["carrier_inferred"] = bool(r.get("carrier_inferred"))
+    r["band_inferred"] = bool(r.get("band_inferred"))
+    tower_country = country_for_mcc(r.get("mcc"))
+    user_country = country_for_latlon(ref_lat, ref_lon)
+    r["mcc_country"] = tower_country
+    r["roaming"] = bool(tower_country and user_country and tower_country != user_country)
+    r["roaming_label"] = (
+        f"Roaming ({MCC_COUNTRY_SHORT.get(tower_country, tower_country)})" if r["roaming"] else ""
+    )
     return r
 
 
@@ -427,6 +669,7 @@ class TowerRequestHandler(BaseHTTPRequestHandler):
             user_lon = float(qs.get("lon", [-85.8300])[0])
             carrier_filter = qs.get("carrier", ["ATT"])[0].upper()
             radius_km = float(qs.get("radius", [35.0])[0])
+            env = normalize_env(qs.get("env", ["outdoor"])[0])
             zoom = int(float(qs.get("zoom", [13])[0]))
             limit_param = qs.get("limit", [None])[0]
             bbox_str = qs.get("bbox", [None])[0]
@@ -505,7 +748,26 @@ class TowerRequestHandler(BaseHTTPRequestHandler):
                     if norm_filter != "ALL" and normalize_carrier(r["carrier"]) != norm_filter:
                         other_carriers += 1
                         continue
-                    matched.append(enrich_tower(r, user_lat, user_lon))
+                    matched.append(enrich_tower(r, user_lat, user_lon, env))
+
+                # Phase 2: merge OpenCellID measured sites; curated/user rows
+                # override a measured site within 200 m on the same carrier.
+                cell_sites = fetch_cells_sites(south, west, north, east)
+                if cell_sites:
+                    curated_pts = [
+                        (m["lat"], m["lon"], normalize_carrier(m["carrier"]))
+                        for m in matched if m.get("source") in ("curated", "user")
+                    ]
+                    for site in cell_sites:
+                        if norm_filter != "ALL" and normalize_carrier(site["carrier"]) != norm_filter:
+                            continue
+                        overridden = any(
+                            normalize_carrier(site["carrier"]) == p_car
+                            and haversine_distance_m(site["lat"], site["lon"], p_lat, p_lon) < 200.0
+                            for p_lat, p_lon, p_car in curated_pts
+                        )
+                        if not overridden:
+                            matched.append(enrich_tower(site, user_lat, user_lon, env))
 
                 matched.sort(key=lambda x: (0 if "5G" in x.get("radio", "") else 1, x["distance_m"]))
                 total_in_bbox = len(matched)
@@ -525,6 +787,8 @@ class TowerRequestHandler(BaseHTTPRequestHandler):
                             "other_carriers_in_bbox": other_carriers,
                             "count": len(result),
                             "osm_status": osm_status,
+                            "env": env,
+                            "env_label": ENV_LABELS[env],
                             "towers": result,
                         }
                     ).encode("utf-8")
@@ -565,7 +829,32 @@ class TowerRequestHandler(BaseHTTPRequestHandler):
                 dist_m = haversine_distance_m(user_lat, user_lon, r["lat"], r["lon"])
                 if dist_m > (radius_km * 1000.0):
                     continue
-                result.append(enrich_tower(r, user_lat, user_lon))
+                result.append(enrich_tower(r, user_lat, user_lon, env))
+
+            # Phase 2: merge OpenCellID measured sites within the radius
+            deg_lat = radius_km / 111.0
+            cos_lat_r = max(0.2, math.cos(math.radians(user_lat)))
+            deg_lon = deg_lat / cos_lat_r
+            cell_sites = fetch_cells_sites(
+                user_lat - deg_lat, user_lon - deg_lon, user_lat + deg_lat, user_lon + deg_lon
+            )
+            if cell_sites:
+                curated_pts = [
+                    (t["lat"], t["lon"], normalize_carrier(t["carrier"]))
+                    for t in result if t.get("source") in ("curated", "user")
+                ]
+                for site in cell_sites:
+                    if norm_filter != "ALL" and normalize_carrier(site["carrier"]) != norm_filter:
+                        continue
+                    if haversine_distance_m(user_lat, user_lon, site["lat"], site["lon"]) > radius_km * 1000.0:
+                        continue
+                    overridden = any(
+                        normalize_carrier(site["carrier"]) == p_car
+                        and haversine_distance_m(site["lat"], site["lon"], p_lat, p_lon) < 200.0
+                        for p_lat, p_lon, p_car in curated_pts
+                    )
+                    if not overridden:
+                        result.append(enrich_tower(site, user_lat, user_lon, env))
 
             result.sort(key=lambda x: (0 if "5G" in x.get("radio", "") else 1, x["distance_m"]))
 
@@ -579,6 +868,8 @@ class TowerRequestHandler(BaseHTTPRequestHandler):
                         "mode": "radius",
                         "count": len(result),
                         "osm_status": osm_status,
+                        "env": env,
+                        "env_label": ENV_LABELS[env],
                         "towers": result,
                     }
                 ).encode("utf-8")
@@ -590,6 +881,7 @@ class TowerRequestHandler(BaseHTTPRequestHandler):
             user_lat = float(qs.get("lat", [42.8778])[0])
             user_lon = float(qs.get("lon", [-85.8300])[0])
             carrier = qs.get("carrier", ["ATT"])[0].upper()
+            env = normalize_env(qs.get("env", ["outdoor"])[0])
 
             conn = sqlite3.connect(DB_PATH)
             conn.row_factory = sqlite3.Row
@@ -610,7 +902,7 @@ class TowerRequestHandler(BaseHTTPRequestHandler):
                     closest = r
 
             if closest:
-                closest = enrich_tower(closest, user_lat, user_lon)
+                closest = enrich_tower(closest, user_lat, user_lon, env)
 
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -621,6 +913,10 @@ class TowerRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/health":
             conn = sqlite3.connect(DB_PATH)
             db_count = conn.execute("SELECT COUNT(*) FROM towers").fetchone()[0]
+            try:
+                cells_count = conn.execute("SELECT COUNT(*) FROM cells").fetchone()[0]
+            except sqlite3.Error:
+                cells_count = 0
             conn.close()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -632,6 +928,7 @@ class TowerRequestHandler(BaseHTTPRequestHandler):
                         "service": "CellTower Radar Hunter",
                         "port": PORT,
                         "cached_towers": db_count,
+                        "opencellid_cells": cells_count,
                     }
                 ).encode("utf-8")
             )

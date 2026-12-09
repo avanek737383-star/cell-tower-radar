@@ -146,6 +146,42 @@
     .filter-pill.tmo.active { border-color: var(--tmobile); color: var(--tmobile); background: rgba(236, 72, 153, 0.2); }
     .filter-pill.all.active { border-color: var(--radar-green); color: var(--radar-green); background: rgba(0, 255, 136, 0.2); }
 
+    /* ENVIRONMENT SELECTOR (signal estimate context) */
+    .env-pill {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: var(--text-muted);
+      border-radius: 14px;
+      padding: 4px 10px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .env-pill.active {
+      border-color: #f59e0b;
+      color: #fbbf24;
+      background: rgba(245, 158, 11, 0.18);
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.35);
+    }
+    .env-bar-label {
+      font-size: 0.66rem; font-weight: 800; letter-spacing: 0.5px;
+      color: var(--text-muted); align-self: center; white-space: nowrap;
+    }
+
+    .roaming-badge {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 3px 8px;
+      border-radius: 8px;
+      border: 1px solid #f59e0b;
+      background: rgba(245, 158, 11, 0.16);
+      color: #fbbf24;
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+    }
+
     /* VIEW SWITCHER */
     .view-switcher {
       display: flex;
@@ -355,6 +391,11 @@
       border-radius: 12px; color: var(--att); font-size: 1.2rem; display: flex;
       align-items: center; justify-content: center; cursor: pointer;
     }
+    .map-btn.coverage-on {
+      border-color: var(--radar-green);
+      box-shadow: 0 0 10px rgba(0, 255, 136, 0.45);
+      background: rgba(0, 255, 136, 0.14);
+    }
 
     .signal-legend-card {
       position: absolute; top: 14px; left: 14px; z-index: 990;
@@ -547,6 +588,8 @@
       .hud-btn { background: rgba(17, 24, 39, 0.06); border-color: rgba(17, 24, 39, 0.22); }
       .filter-pill { background: rgba(17, 24, 39, 0.05); border-color: rgba(17, 24, 39, 0.18); }
       .filter-pill.att.active { color: #ffffff; }
+      .env-pill { background: rgba(17, 24, 39, 0.05); border-color: rgba(17, 24, 39, 0.18); }
+      .env-pill.active { color: #b45309; border-color: #f59e0b; background: rgba(245, 158, 11, 0.16); }
       .view-switcher { background: rgba(17, 24, 39, 0.07); border-color: rgba(17, 24, 39, 0.12); }
       .view-tab.active { color: #ffffff; }
       #radar-view { background: radial-gradient(circle at center, #ffffff 0%, #dbeafe 100%); }
@@ -595,6 +638,14 @@
       <div class="filter-pill vz" data-carrier="VERIZON">VERIZON</div>
       <div class="filter-pill tmo" data-carrier="T-MOBILE">T-MOBILE</div>
       <div class="filter-pill all" data-carrier="ALL">ALL CARRIERS</div>
+    </div>
+
+    <!-- ENVIRONMENT SELECTOR: signal estimates are labeled for this context -->
+    <div class="filter-bar" id="env-bar">
+      <span class="env-bar-label">SIGNAL ENV:</span>
+      <div class="env-pill active" data-env="outdoor">🌤️ OUTDOOR</div>
+      <div class="env-pill" data-env="indoor">🏠 INDOOR</div>
+      <div class="env-pill" data-env="deep">🏢 DEEP INDOOR</div>
     </div>
 
     <!-- VIEW SWITCHER -->
@@ -659,6 +710,7 @@
           <div id="target-carrier" class="carrier-tag">AT&T 5G NR</div>
           <div id="target-radio" style="font-size:0.72rem;font-weight:700;color:var(--text-muted);font-family:monospace;">n77 C-Band (3.7 GHz)</div>
         </div>
+        <div id="target-roaming" class="roaming-badge" style="display:none;"></div>
 
         <div class="signal-grid">
           <div class="sig-metric">
@@ -668,7 +720,7 @@
           </div>
 
           <div class="sig-metric">
-            <span class="sig-label">Est. Signal Strength</span>
+            <span class="sig-label" id="sig-label">Est. outdoor signal</span>
             <span id="sig-dbm" class="sig-val">-72 dBm</span>
             <div class="bars-container">
               <div class="sig-bar b1 active"></div>
@@ -698,6 +750,7 @@
         <div style="display:flex;align-items:center;gap:6px;font-size:0.74rem;margin-bottom:3px;"><span style="width:8px;height:8px;border-radius:50%;background:#eab308;box-shadow:0 0 6px #eab308;"></span> <b>-75 to -90 dBm:</b> Good (4 Bars)</div>
         <div style="display:flex;align-items:center;gap:6px;font-size:0.74rem;margin-bottom:3px;"><span style="width:8px;height:8px;border-radius:50%;background:#f97316;box-shadow:0 0 6px #f97316;"></span> <b>-90 to -105 dBm:</b> Fair (3 Bars)</div>
         <div style="display:flex;align-items:center;gap:6px;font-size:0.74rem;"><span style="width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 6px #ef4444;"></span> <b>&lt; -105 dBm:</b> Fringe / Weak</div>
+        <div id="legend-env-note" style="font-size:0.68rem;color:var(--text-muted);margin-top:5px;">Coverage = estimated RSRP · Outdoor</div>
       </div>
 
       <!-- OFF-SCREEN PINNED TOWER REMINDER (SHOWN ONLY WHEN SELECTED TOWER IS PANNED OFF SCREEN) -->
@@ -715,6 +768,7 @@
       </div>
 
       <div class="map-controls-group">
+        <button id="btn-toggle-coverage" class="map-btn coverage-on" title="Toggle Coverage Heatmap">🔥</button>
         <button id="btn-toggle-tactical-layer" class="map-btn" title="Toggle Map Style">🗺️</button>
         <button id="btn-recenter-map" class="map-btn" title="Center on GPS">🎯</button>
       </div>
@@ -725,6 +779,10 @@
     // State - Default to Georgetown Township, MI until GPS fix arrives
     let userPos = { lat: 42.8778, lon: -85.8300, accuracy: 0 };
     let selectedCarrier = 'AT&T';
+    let selectedEnv = localStorage.getItem('cellradar-env') || 'outdoor';
+    if (!['outdoor', 'indoor', 'deep'].includes(selectedEnv)) selectedEnv = 'outdoor';
+    let coverageEnabled = true;
+    let coverageLayer = null;
     let radarTowers = [];
     let mapTowers = [];
     let nearestTower = null;
@@ -1044,8 +1102,17 @@
       document.getElementById('target-radio').innerText = t.band || `${t.radio} Cell Site`;
       document.getElementById('sig-distance').innerText = `${t.distance_mi} MI`;
       document.getElementById('sig-dist-detail').innerText = `${t.distance_ft.toLocaleString()} FT`;
+      document.getElementById('sig-label').innerText = t.env_label || 'Est. Signal Strength';
       document.getElementById('sig-dbm').innerText = `${t.rsrp_dbm} dBm`;
       document.getElementById('sig-quality').innerText = t.quality;
+
+      const roamEl = document.getElementById('target-roaming');
+      if (t.roaming) {
+        roamEl.innerText = `🌐 ${t.roaming_label}`;
+        roamEl.style.display = 'inline-block';
+      } else {
+        roamEl.style.display = 'none';
+      }
 
       const cardDir = getCompassDirection(t.bearing_deg);
       document.getElementById('telem-bearing').innerText = `${Math.round(t.bearing_deg)}° ${cardDir}`;
@@ -1061,6 +1128,20 @@
           color: t.carrier_color, weight: 3, dashArray: '6, 6', opacity: 0.85
         }).addTo(map);
       }
+    }
+
+    // Honest provenance line for a tower record: never present inferred data as fact
+    function sourceNoteHtml(t) {
+      if (t.source === 'osm') {
+        if (t.carrier_inferred || t.band_inferred) {
+          return `<div class="tower-overlay-notes">📍 OpenStreetMap structure — carrier/band inferred</div>`;
+        }
+        return `<div class="tower-overlay-notes">📍 OpenStreetMap structure — carrier/band from OSM tags</div>`;
+      }
+      if (t.source === 'opencellid') {
+        return `<div class="tower-overlay-notes">📍 OpenCellID measured site — position is a measurement centroid; band approximate</div>`;
+      }
+      return t.notes ? `<div class="tower-overlay-notes">${escapeHtml(t.notes)}</div>` : '';
     }
 
     // Item 2: Persistent Anchored Tower Stats Overlay (stays anchored & open across pan/zoom/off-screen until explicitly closed)
@@ -1080,9 +1161,10 @@
         </div>
         <div class="tower-overlay-row"><span class="tower-overlay-key">Band</span><span class="tower-overlay-val">${escapeHtml(t.band || t.radio)}</span></div>
         <div class="tower-overlay-row"><span class="tower-overlay-key">Distance</span><span class="tower-overlay-val">${distMi} mi (${distFt} ft)</span></div>
-        <div class="tower-overlay-row"><span class="tower-overlay-key">Est. Signal</span><span class="tower-overlay-val">${escapeHtml(t.rsrp_dbm)} dBm [${escapeHtml(t.quality)}]</span></div>
+        <div class="tower-overlay-row"><span class="tower-overlay-key">${escapeHtml(t.env_label || 'Est. Signal')}</span><span class="tower-overlay-val">${escapeHtml(t.rsrp_dbm)} dBm [${escapeHtml(t.quality)}]</span></div>
         <div class="tower-overlay-row"><span class="tower-overlay-key">Coords</span><span class="tower-overlay-val">${Number(t.lat).toFixed(4)}, ${Number(t.lon).toFixed(4)}</span></div>
-        ${t.notes ? `<div class="tower-overlay-notes">${escapeHtml(t.notes)}</div>` : ''}
+        ${t.roaming ? `<div class="roaming-badge">🌐 ${escapeHtml(t.roaming_label)}</div>` : ''}
+        ${sourceNoteHtml(t)}
         <button type="button" class="tower-lock-btn" style="background:${escapeHtml(t.carrier_color)};border:none;color:#fff;padding:6px 10px;border-radius:7px;font-weight:800;margin-top:8px;width:100%;cursor:pointer;">🎯 LOCK ON RADAR</button>
       `;
 
@@ -1240,7 +1322,7 @@
         ].join(',');
         const enc = encodeURIComponent(selectedCarrier);
 
-        const url = `/api/towers?bbox=${encodeURIComponent(bbox)}&zoom=${zoom}&lat=${userPos.lat}&lon=${userPos.lon}&carrier=${enc}`;
+        const url = `/api/towers?bbox=${encodeURIComponent(bbox)}&zoom=${zoom}&lat=${userPos.lat}&lon=${userPos.lon}&carrier=${enc}&env=${selectedEnv}`;
         const res = await fetch(url, { signal: mapAbortController.signal });
         const data = await res.json();
         mapTowers = data.towers || [];
@@ -1259,7 +1341,7 @@
     async function loadTowers() {
       try {
         const enc = encodeURIComponent(selectedCarrier);
-        const res = await fetch(`/api/towers?lat=${userPos.lat}&lon=${userPos.lon}&carrier=${enc}&radius=35`);
+        const res = await fetch(`/api/towers?lat=${userPos.lat}&lon=${userPos.lon}&carrier=${enc}&radius=35&env=${selectedEnv}`);
         const data = await res.json();
         radarTowers = data.towers || [];
 
@@ -1276,12 +1358,122 @@
       } catch (e) { console.error(e); }
     }
 
+    // ---- Coverage heatmap: real RSRP radial gradients (mirrors server estimator) ----
+    const ENV_ATTEN_JS = { outdoor: 0, indoor: 18, deep: 30 };
+    const ENV_DISPLAY = { outdoor: 'Outdoor', indoor: 'Indoor', deep: 'Deep indoor' };
+
+    function freqForBandJs(bandStr) {
+      const b = bandStr || '';
+      if (b.includes('700') || b.includes('600') || b.includes('B12') || b.includes('B13') || b.includes('n71')) return 750.0;
+      if (b.includes('C-Band') || b.includes('3.7') || b.includes('n77')) return 3700.0;
+      if (b.includes('2.5') || b.includes('n41')) return 2500.0;
+      return 1900.0;
+    }
+
+    function estimateRsrpJs(distM, bandStr, env) {
+      const f = freqForBandJs(bandStr);
+      const d = Math.max(distM, 20.0);
+      const pl = 20 * Math.log10(f) + 32 * Math.log10(d) - 27.55;
+      const rsrp = 44.0 - pl - (ENV_ATTEN_JS[env] || 0);
+      return Math.max(Math.min(rsrp, -48.0), -125.0);
+    }
+
+    function distForRsrpJs(targetRsrp, bandStr, env) {
+      const f = freqForBandJs(bandStr);
+      const pl = 44.0 - (ENV_ATTEN_JS[env] || 0) - targetRsrp;
+      const logD = (pl - 20 * Math.log10(f) + 27.55) / 32.0;
+      return Math.pow(10, logD);
+    }
+
+    // Legend tier colors: green >-75, yellow -75..-90, orange -90..-105, red <-105
+    const RSRP_COLOR_STOPS = [
+      [-48, [16, 185, 129]], [-75, [16, 185, 129]], [-90, [234, 179, 8]],
+      [-105, [249, 115, 22]], [-125, [239, 68, 68]]
+    ];
+    function rsrpColorCss(rsrp, alphaScale) {
+      let c = RSRP_COLOR_STOPS[RSRP_COLOR_STOPS.length - 1][1];
+      for (let i = 0; i < RSRP_COLOR_STOPS.length - 1; i++) {
+        const [r0, c0] = RSRP_COLOR_STOPS[i];
+        const [r1, c1] = RSRP_COLOR_STOPS[i + 1];
+        if (rsrp <= r0 && rsrp >= r1) {
+          const f = (rsrp - r0) / (r1 - r0);
+          c = c0.map((v, k) => Math.round(v + (c1[k] - v) * f));
+          break;
+        }
+      }
+      const a = Math.max(0, Math.min(1, (rsrp + 125) / 77)) * alphaScale;
+      return `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
+    }
+
+    const CoverageLayer = L.Layer.extend({
+      onAdd: function(m) {
+        this._map = m;
+        this._canvas = L.DomUtil.create('canvas', 'coverage-canvas');
+        this._canvas.style.pointerEvents = 'none';
+        m.getPane('coveragePane').appendChild(this._canvas);
+        m.on('moveend zoomend resize', this.redraw, this);
+        this.redraw();
+      },
+      onRemove: function(m) {
+        m.off('moveend zoomend resize', this.redraw, this);
+        L.DomUtil.remove(this._canvas);
+      },
+      redraw: function() {
+        if (!this._map || !this._canvas) return;
+        const m = this._map;
+        const size = m.getSize();
+        const topLeft = m.containerPointToLayerPoint([0, 0]);
+        L.DomUtil.setPosition(this._canvas, topLeft);
+        if (this._canvas.width !== size.x) this._canvas.width = size.x;
+        if (this._canvas.height !== size.y) this._canvas.height = size.y;
+        this._canvas.style.width = size.x + 'px';
+        this._canvas.style.height = size.y + 'px';
+        this._draw();
+      },
+      _draw: function() {
+        const m = this._map;
+        const ctx = this._canvas.getContext('2d');
+        ctx.clearRect(0, 0, this._canvas.width, this._canvas.height);
+        if (!coverageEnabled || !mapTowers || mapTowers.length === 0) return;
+        const bounds = m.getBounds().pad(0.35);
+        let drawn = 0;
+        for (const t of mapTowers) {
+          if (drawn >= 150) break;
+          if (!bounds.contains([t.lat, t.lon])) continue;
+          const dMax = distForRsrpJs(-125, t.band, selectedEnv);
+          const cp = m.latLngToContainerPoint([t.lat, t.lon]);
+          const lonEast = t.lon + dMax / (111320 * Math.max(0.2, Math.cos(t.lat * Math.PI / 180)));
+          const pE = m.latLngToContainerPoint([t.lat, lonEast]);
+          const rPx = Math.abs(pE.x - cp.x);
+          if (rPx < 5 || !isFinite(rPx)) continue;
+          const g = ctx.createRadialGradient(cp.x, cp.y, 0, cp.x, cp.y, rPx);
+          const levels = [-75, -90, -105, -118];
+          g.addColorStop(0, rsrpColorCss(estimateRsrpJs(20, t.band, selectedEnv), 0.55));
+          for (const lv of levels) {
+            const frac = Math.min(1, distForRsrpJs(lv, t.band, selectedEnv) / dMax);
+            g.addColorStop(frac, rsrpColorCss(lv, 0.55));
+          }
+          g.addColorStop(1, 'rgba(239,68,68,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(cp.x, cp.y, rPx, 0, Math.PI * 2);
+          ctx.fill();
+          drawn++;
+        }
+      }
+    });
+
     function initMap() {
       map = L.map('map', {
         zoomControl: false,
         attributionControl: false,
         worldCopyJump: true
       }).setView([userPos.lat, userPos.lon], 13);
+
+      map.createPane('coveragePane');
+      map.getPane('coveragePane').style.zIndex = 380;
+      coverageLayer = new CoverageLayer();
+      if (coverageEnabled) coverageLayer.addTo(map);
 
       darkLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 }).addTo(map);
       L.control.scale({ imperial: true, metric: false, position: 'bottomleft' }).addTo(map);
@@ -1348,7 +1540,8 @@
       }
 
       const zoom = map.getZoom();
-      const showRings = zoom >= 11 && mapTowers.length <= 80;
+      // Flat range rings are the fallback only when the coverage heatmap is off
+      const showRings = zoom >= 11 && mapTowers.length <= 80 && !coverageEnabled;
       if (showRings) {
         towerRingsGroup = L.layerGroup().addTo(map);
       }
@@ -1403,6 +1596,8 @@
 
         towerMarkersGroup.addLayer(marker);
       });
+
+      if (coverageLayer && map.hasLayer(coverageLayer)) coverageLayer.redraw();
     }
 
     window.selectTower = function(id) {
@@ -1447,6 +1642,34 @@
       if (map) map.setView([userPos.lat, userPos.lon], 14, { animate: true });
     });
 
+    document.getElementById('btn-toggle-coverage').addEventListener('click', (e) => {
+      coverageEnabled = !coverageEnabled;
+      e.currentTarget.classList.toggle('coverage-on', coverageEnabled);
+      if (map && coverageLayer) {
+        if (coverageEnabled) coverageLayer.addTo(map);
+        else map.removeLayer(coverageLayer);
+      }
+      renderMapTowers();
+    });
+
+    function updateLegendEnvNote() {
+      const el = document.getElementById('legend-env-note');
+      if (el) el.innerText = `Coverage = estimated RSRP · ${ENV_DISPLAY[selectedEnv] || 'Outdoor'}`;
+    }
+
+    document.querySelectorAll('.env-pill').forEach(pill => {
+      pill.classList.toggle('active', pill.getAttribute('data-env') === selectedEnv);
+      pill.addEventListener('click', (e) => {
+        document.querySelectorAll('.env-pill').forEach(p => p.classList.remove('active'));
+        e.currentTarget.classList.add('active');
+        selectedEnv = e.currentTarget.getAttribute('data-env');
+        localStorage.setItem('cellradar-env', selectedEnv);
+        updateLegendEnvNote();
+        loadTowers();
+        if (map) loadTowersForCurrentView();
+      });
+    });
+
     document.querySelectorAll('.filter-pill').forEach(pill => {
       pill.addEventListener('click', (e) => {
         document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
@@ -1461,6 +1684,7 @@
       initMap();
       setupOrientation();
       startGeolocation();
+      updateLegendEnvNote();
       loadTowers();
       loadTowersForCurrentView();
       requestWakeLock();
