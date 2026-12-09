@@ -1,0 +1,1431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CellRadar | AT&T 5G Directional Hunter</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0a0e17">
+
+  <!-- Leaflet CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <!-- Leaflet MarkerCluster CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin=""/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" crossorigin=""/>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>
+
+  <style>
+    :root {
+      --bg: #0a0e17;
+      --card: rgba(16, 24, 39, 0.94);
+      --border: rgba(14, 165, 233, 0.35);
+      --radar-cyan: #0ea5e9;
+      --radar-green: #00ff88;
+      --text: #f3f4f6;
+      --text-muted: #9ca3af;
+      --att: #0ea5e9;
+      --verizon: #ef4444;
+      --tmobile: #ec4899;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* HEADER */
+    #header {
+      background: var(--card);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      padding: calc(var(--safe-top) + 8px) 14px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 1000;
+      flex-shrink: 0;
+    }
+
+    .header-primary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .brand-title {
+      font-weight: 800;
+      font-size: 1.15rem;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .brand-badge {
+      background: rgba(14, 165, 233, 0.18);
+      color: var(--att);
+      border: 1px solid var(--att);
+      border-radius: 4px;
+      font-size: 0.65rem;
+      font-weight: 800;
+      padding: 2px 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 120px;
+    }
+
+    .hud-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .hud-btn.wake-active {
+      background: rgba(0, 255, 136, 0.18);
+      border-color: var(--radar-green);
+      color: var(--radar-green);
+      box-shadow: 0 0 12px rgba(0, 255, 136, 0.35);
+    }
+
+    /* FILTER BAR */
+    .filter-bar {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .filter-bar::-webkit-scrollbar { display: none; }
+
+    .filter-pill {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: var(--text-muted);
+      border-radius: 14px;
+      padding: 4px 10px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .filter-pill.att.active {
+      border-color: var(--att);
+      color: #fff;
+      background: rgba(14, 165, 233, 0.35);
+      box-shadow: 0 0 10px rgba(14, 165, 233, 0.4);
+    }
+    .filter-pill.vz.active { border-color: var(--verizon); color: var(--verizon); background: rgba(239, 68, 68, 0.2); }
+    .filter-pill.tmo.active { border-color: var(--tmobile); color: var(--tmobile); background: rgba(236, 72, 153, 0.2); }
+    .filter-pill.all.active { border-color: var(--radar-green); color: var(--radar-green); background: rgba(0, 255, 136, 0.2); }
+
+    /* VIEW SWITCHER */
+    .view-switcher {
+      display: flex;
+      background: rgba(0, 0, 0, 0.4);
+      border-radius: 10px;
+      padding: 3px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .view-tab {
+      flex: 1;
+      text-align: center;
+      padding: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      border-radius: 7px;
+      cursor: pointer;
+      color: var(--text-muted);
+    }
+
+    .view-tab.active {
+      background: var(--att);
+      color: #0a0e17;
+      font-weight: 800;
+      box-shadow: 0 2px 10px rgba(14, 165, 233, 0.4);
+    }
+
+    /* MAIN CONTAINER */
+    #content-container {
+      flex: 1;
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    /* RADAR VIEW - ABSOLUTE FIXED GRID (ZERO HOPPING/SHIFTING) */
+    #radar-view {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 10px;
+      padding: 10px 14px calc(var(--safe-bottom) + 12px);
+      background: radial-gradient(circle at center, #101c30 0%, #080d16 100%);
+      z-index: 10;
+      overflow-y: auto;
+    }
+
+    /* COMPASS CALIBRATION STRIP */
+    .calib-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      width: 100%;
+      max-width: 320px;
+      background: rgba(0, 0, 0, 0.4);
+      padding: 4px 8px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      flex-shrink: 0;
+    }
+
+    .calib-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #fff;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .calib-btn:active { background: var(--att); }
+
+    /* RADAR DISK - RIGID PIXEL DIMENSIONS & NO HOP */
+    .radar-frame {
+      width: 270px;
+      height: 270px;
+      position: relative;
+      margin: 4px auto;
+      border-radius: 50%;
+      background: rgba(10, 20, 35, 0.8);
+      border: 2px solid var(--border);
+      box-shadow: 0 0 30px rgba(14, 165, 233, 0.2), inset 0 0 30px rgba(14, 165, 233, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .radar-ring { position: absolute; border-radius: 50%; border: 1px dashed rgba(14, 165, 233, 0.25); }
+    .radar-ring.r1 { width: 33%; height: 33%; }
+    .radar-ring.r2 { width: 66%; height: 66%; }
+    .radar-ring.r3 { width: 100%; height: 100%; border-style: solid; border-color: rgba(14, 165, 233, 0.4); }
+    .crosshair-h { position: absolute; width: 100%; height: 1px; background: rgba(14, 165, 233, 0.2); }
+    .crosshair-v { position: absolute; height: 100%; width: 1px; background: rgba(14, 165, 233, 0.2); }
+
+    /* COMPASS ROSE */
+    .radar-cardinals {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+      border-radius: 50%; transform-origin: 50% 50%; will-change: transform;
+    }
+
+    .card-n, .card-s, .card-e, .card-w {
+      position: absolute; font-size: 0.75rem; font-weight: 900; color: rgba(14, 165, 233, 0.85);
+    }
+    .card-n { top: 6px; left: 50%; transform: translateX(-50%); color: #ff3366; }
+    .card-s { bottom: 6px; left: 50%; transform: translateX(-50%); }
+    .card-e { right: 8px; top: 50%; transform: translateY(-50%); }
+    .card-w { left: 8px; top: 50%; transform: translateY(-50%); }
+
+    /* DIRECTIONAL ARROW - RIGID ROTATION */
+    .pointer-assembly {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+      pointer-events: none; transform-origin: 50% 50%; will-change: transform;
+    }
+
+    .directional-arrow {
+      position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+      width: 0; height: 0;
+      border-left: 14px solid transparent; border-right: 14px solid transparent; border-bottom: 42px solid var(--att);
+      filter: drop-shadow(0 0 10px var(--att));
+    }
+
+    .pointer-shaft {
+      position: absolute; top: 52px; left: 50%; transform: translateX(-50%);
+      width: 4px; height: 50px; background: linear-gradient(to bottom, var(--att), transparent);
+    }
+
+    .radar-center-hub {
+      position: absolute; width: 18px; height: 18px; background: #ffffff;
+      border: 3px solid var(--att); border-radius: 50%; box-shadow: 0 0 14px var(--att); z-index: 5;
+    }
+
+    /* TELEMETRY CARD WITH EMBEDDED STEERING BANNER (IMMOBILIZES VIEW) */
+    .telemetry-card {
+      width: 100%;
+      max-width: 380px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+      flex-shrink: 0;
+    }
+
+    .steering-pill {
+      background: rgba(0, 0, 0, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-align: center;
+    }
+
+    .steering-pill.locked {
+      background: rgba(0, 255, 136, 0.2);
+      border-color: var(--radar-green);
+      color: var(--radar-green);
+      box-shadow: 0 0 14px rgba(0, 255, 136, 0.4);
+    }
+
+    .target-header-row { display: flex; align-items: center; justify-content: space-between; }
+    .carrier-tag {
+      font-size: 0.8rem; font-weight: 800; padding: 2px 8px; border-radius: 6px;
+      background: rgba(14, 165, 233, 0.2); color: var(--att); border: 1px solid var(--att);
+    }
+
+    .signal-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      background: rgba(0, 0, 0, 0.35); border-radius: 10px; padding: 8px 10px;
+    }
+
+    .sig-metric { display: flex; flex-direction: column; }
+    .sig-label { font-size: 0.65rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); }
+    .sig-val { font-size: 1.15rem; font-weight: 800; font-family: ui-monospace, monospace; color: var(--att); }
+
+    .bars-container { display: flex; align-items: flex-end; gap: 3px; height: 18px; margin-top: 3px; }
+    .sig-bar { width: 5px; background: rgba(255, 255, 255, 0.15); border-radius: 2px; }
+    .sig-bar.b1 { height: 25%; } .sig-bar.b2 { height: 45%; } .sig-bar.b3 { height: 65%; } .sig-bar.b4 { height: 85%; } .sig-bar.b5 { height: 100%; }
+    .sig-bar.active { background: var(--radar-green); box-shadow: 0 0 6px var(--radar-green); }
+
+    /* MAP VIEW */
+    #map-view { position: absolute; inset: 0; display: none; z-index: 5; }
+    #map { width: 100%; height: 100%; background: #090d14; }
+
+    .map-controls-group {
+      position: absolute; bottom: calc(var(--safe-bottom) + 16px); right: 14px;
+      display: flex; flex-direction: column; gap: 8px; z-index: 990;
+    }
+
+    .map-btn {
+      width: 44px; height: 44px; background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; color: var(--att); font-size: 1.2rem; display: flex;
+      align-items: center; justify-content: center; cursor: pointer;
+    }
+
+    .signal-legend-card {
+      position: absolute; top: 14px; left: 14px; z-index: 990;
+      background: rgba(10, 16, 26, 0.9); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.6); pointer-events: none;
+    }
+
+    /* VIEWPORT COVERAGE & STATUS PILL */
+    .map-status-pill {
+      position: absolute; bottom: calc(var(--safe-bottom) + 34px); left: 14px; z-index: 990;
+      max-width: calc(100vw - 90px);
+      background: rgba(10, 16, 26, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--text);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.55);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .map-status-action {
+      background: rgba(0, 255, 136, 0.16);
+      border: 1px solid var(--radar-green);
+      color: var(--radar-green);
+      border-radius: 6px;
+      padding: 2px 6px;
+      font-size: 0.68rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    /* OFF-SCREEN PINNED TOWER INDICATOR */
+    .offscreen-pin-pill {
+      position: absolute; top: 14px; right: 14px; z-index: 995;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1.5px solid var(--radar-cyan);
+      border-radius: 12px;
+      padding: 7px 10px;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.7);
+      display: none;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      max-width: calc(100vw - 240px);
+    }
+
+    .offscreen-pin-jump {
+      background: transparent;
+      border: none;
+      color: #fff;
+      font: inherit;
+      cursor: pointer;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .offscreen-pin-close {
+      background: rgba(239, 68, 68, 0.22);
+      border: 1px solid #ef4444;
+      color: #fca5a5;
+      width: 22px; height: 22px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* USER DIRECTIONAL ARROW ON TACTICAL MAP */
+    .user-pos-icon { background: transparent !important; border: none !important; }
+    .map-user-arrow-rotor {
+      width: 40px; height: 40px;
+      display: flex; align-items: center; justify-content: center;
+      transform-origin: 50% 50%;
+      will-change: transform;
+      pointer-events: none;
+      filter: drop-shadow(0 0 8px rgba(14, 165, 233, 0.9));
+    }
+
+    /* PERSISTENT ANCHORED TOWER STATS OVERLAY */
+    .tower-stats-popup .leaflet-popup-content-wrapper {
+      background: rgba(12, 19, 33, 0.96);
+      color: var(--text);
+      border: 1.5px solid var(--radar-cyan);
+      border-radius: 14px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+      padding: 0;
+    }
+    .tower-stats-popup .leaflet-popup-content {
+      margin: 0;
+      min-width: 230px;
+      max-width: 270px;
+    }
+    .tower-stats-popup .leaflet-popup-tip {
+      background: rgba(12, 19, 33, 0.96);
+      border: 1px solid var(--radar-cyan);
+    }
+
+    .tower-overlay-card {
+      padding: 10px 12px;
+      font-size: 0.8rem;
+      line-height: 1.4;
+      user-select: text;
+    }
+    .tower-overlay-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 6px;
+      margin-bottom: 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .tower-overlay-close {
+      background: rgba(239, 68, 68, 0.2);
+      border: 1px solid #ef4444;
+      color: #fca5a5;
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      font-size: 0.85rem;
+      font-weight: 900;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .tower-overlay-close:active { background: #ef4444; color: #fff; }
+    .tower-overlay-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 2px;
+    }
+    .tower-overlay-key { color: var(--text-muted); font-size: 0.72rem; }
+    .tower-overlay-val { font-weight: 700; text-align: right; font-family: ui-monospace, monospace; font-size: 0.74rem; }
+    .tower-overlay-notes {
+      margin-top: 5px;
+      padding-top: 5px;
+      border-top: 1px dashed rgba(255,255,255,0.1);
+      color: var(--text-muted);
+      font-size: 0.7rem;
+      line-height: 1.3;
+    }
+
+    /* TACTICAL CLUSTER STYLING */
+    .marker-cluster-small, .marker-cluster-medium, .marker-cluster-large {
+      background-color: rgba(14, 165, 233, 0.25) !important;
+      border: 1.5px solid rgba(14, 165, 233, 0.85);
+      box-shadow: 0 0 12px rgba(14, 165, 233, 0.45);
+    }
+    .marker-cluster-small div, .marker-cluster-medium div, .marker-cluster-large div {
+      background-color: rgba(10, 18, 32, 0.92) !important;
+      color: #ffffff !important;
+      font-weight: 800 !important;
+      font-family: ui-monospace, monospace !important;
+    }
+    .marker-cluster-large {
+      background-color: rgba(0, 255, 136, 0.22) !important;
+      border-color: var(--radar-green);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header id="header">
+    <div class="header-primary">
+      <div class="brand-title">
+        <span>📡 CellRadar</span>
+        <span class="brand-badge">AT&T 5G FIRST</span>
+      </div>
+      <button id="btn-force-reload" class="hud-btn" title="Clear Cache & Hard Reload Page" style="background:rgba(239,68,68,0.15);border-color:#ef4444;color:#fca5a5;">
+        <span>🔄</span>
+        <span>RELOAD</span>
+      </button>
+      <button id="wake-toggle" class="hud-btn wake-active" title="Keep Screen Awake">
+        <span id="wake-icon">⚡</span>
+        <span id="wake-text">WAKE ON</span>
+      </button>
+    </div>
+
+    <!-- CARRIER FILTER PILLS -->
+    <div class="filter-bar">
+      <div class="filter-pill att active" data-carrier="AT&T">AT&T</div>
+      <div class="filter-pill vz" data-carrier="VERIZON">VERIZON</div>
+      <div class="filter-pill tmo" data-carrier="T-MOBILE">T-MOBILE</div>
+      <div class="filter-pill all" data-carrier="ALL">ALL CARRIERS</div>
+    </div>
+
+    <!-- VIEW SWITCHER -->
+    <div class="view-switcher">
+      <div id="tab-radar" class="view-tab active">🎯 DIRECTIONAL RADAR</div>
+      <div id="tab-map" class="view-tab">🗺️ TACTICAL MAP</div>
+    </div>
+  </header>
+
+  <!-- CONTENT CONTAINER -->
+  <main id="content-container">
+    <!-- RADAR VIEW -->
+    <section id="radar-view">
+
+      <!-- COMPASS PERMISSION FALLBACK BANNER (ONLY SHOWN IF iOS SAFARI REQUIRES TAP) -->
+      <button id="btn-enable-compass" type="button" style="display:none;background:linear-gradient(135deg,#0284c7,#0ea5e9);border:1px solid #7dd3fc;color:#fff;padding:7px 14px;border-radius:999px;font-size:0.74rem;font-weight:800;letter-spacing:0.3px;cursor:pointer;box-shadow:0 4px 16px rgba(14,165,233,0.4);">
+        🧭 TAP ANYWHERE TO ACTIVATE iOS COMPASS
+      </button>
+
+      <!-- COMPASS CALIBRATION STRIP -->
+      <div class="calib-strip">
+        <button id="btn-flip-180" class="calib-btn" title="Flip if North is pointing South">🔃 Flip 180°</button>
+        <button id="btn-nudge-minus" class="calib-btn">-10°</button>
+        <span id="calib-offset-label" style="font-size:0.7rem;color:var(--text-muted);font-family:monospace;">TRIM: 0°</span>
+        <button id="btn-nudge-plus" class="calib-btn">+10°</button>
+        <button id="btn-reset-calib" class="calib-btn">Reset</button>
+      </div>
+
+      <!-- RADAR DISK -->
+      <div class="radar-frame">
+        <div class="radar-ring r1"></div>
+        <div class="radar-ring r2"></div>
+        <div class="radar-ring r3"></div>
+        <div class="crosshair-h"></div>
+        <div class="crosshair-v"></div>
+
+        <!-- COMPASS ROSE -->
+        <div id="radar-cardinals" class="radar-cardinals">
+          <div class="card-n">N</div>
+          <div class="card-e">E</div>
+          <div class="card-s">S</div>
+          <div class="card-w">W</div>
+        </div>
+
+        <!-- DIRECTIONAL ARROW -->
+        <div id="pointer-assembly" class="pointer-assembly">
+          <div class="directional-arrow"></div>
+          <div class="pointer-shaft"></div>
+        </div>
+
+        <div class="radar-center-hub"></div>
+      </div>
+
+      <!-- TELEMETRY CARD -->
+      <div class="telemetry-card">
+        <div id="steering-pill" class="steering-pill">
+          <span id="steering-icon">🧭</span>
+          <span id="steering-text">CALIBRATING TOWER BEARING...</span>
+        </div>
+
+        <div class="target-header-row">
+          <div id="target-carrier" class="carrier-tag">AT&T 5G NR</div>
+          <div id="target-radio" style="font-size:0.72rem;font-weight:700;color:var(--text-muted);font-family:monospace;">n77 C-Band (3.7 GHz)</div>
+        </div>
+
+        <div class="signal-grid">
+          <div class="sig-metric">
+            <span class="sig-label">Tower Distance</span>
+            <span id="sig-distance" class="sig-val">0.00 MI</span>
+            <span id="sig-dist-detail" style="font-size:0.7rem;color:var(--text-muted);font-family:monospace;">0 FT</span>
+          </div>
+
+          <div class="sig-metric">
+            <span class="sig-label">Est. Signal Strength</span>
+            <span id="sig-dbm" class="sig-val">-72 dBm</span>
+            <div class="bars-container">
+              <div class="sig-bar b1 active"></div>
+              <div class="sig-bar b2 active"></div>
+              <div class="sig-bar b3 active"></div>
+              <div class="sig-bar b4 active"></div>
+              <div class="sig-bar b5"></div>
+              <span id="sig-quality" style="font-size:0.65rem;font-weight:800;margin-left:4px;color:var(--radar-green);">GOOD</span>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;font-size:0.72rem;color:var(--text-muted);font-family:monospace;">
+          <div>BEARING: <span id="telem-bearing" style="color:#fff;font-weight:700;">---°</span></div>
+          <div>COMPASS: <span id="telem-compass" style="color:#fff;font-weight:700;">---°</span></div>
+          <div>STEER: <span id="telem-rel" style="color:var(--att);font-weight:700;">+0°</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAP VIEW -->
+    <section id="map-view">
+      <div id="map"></div>
+      <div id="signal-legend" class="signal-legend-card">
+        <div style="font-weight:800;font-size:0.72rem;letter-spacing:0.5px;color:var(--radar-cyan);margin-bottom:5px;">📶 RSRP SIGNAL STRENGTH</div>
+        <div style="display:flex;align-items:center;gap:6px;font-size:0.74rem;margin-bottom:3px;"><span style="width:8px;height:8px;border-radius:50%;background:#10b981;box-shadow:0 0 6px #10b981;"></span> <b>&gt; -75 dBm:</b> Excellent (5 Bars)</div>
+        <div style="display:flex;align-items:center;gap:6px;font-size:0.74rem;margin-bottom:3px;"><span style="width:8px;height:8px;border-radius:50%;background:#eab308;box-shadow:0 0 6px #eab308;"></span> <b>-75 to -90 dBm:</b> Good (4 Bars)</div>
+        <div style="display:flex;align-items:center;gap:6px;font-size:0.74rem;margin-bottom:3px;"><span style="width:8px;height:8px;border-radius:50%;background:#f97316;box-shadow:0 0 6px #f97316;"></span> <b>-90 to -105 dBm:</b> Fair (3 Bars)</div>
+        <div style="display:flex;align-items:center;gap:6px;font-size:0.74rem;"><span style="width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 6px #ef4444;"></span> <b>&lt; -105 dBm:</b> Fringe / Weak</div>
+      </div>
+
+      <!-- OFF-SCREEN PINNED TOWER REMINDER (SHOWN ONLY WHEN SELECTED TOWER IS PANNED OFF SCREEN) -->
+      <div id="offscreen-pin-pill" class="offscreen-pin-pill">
+        <button id="btn-jump-pinned" class="offscreen-pin-jump" title="Pan back to pinned tower">
+          <span>📌</span>
+          <span id="offscreen-pin-label">Tower stats open</span>
+        </button>
+        <button id="btn-close-offscreen-pin" class="offscreen-pin-close" title="Close tower stats">✕</button>
+      </div>
+
+      <!-- VIEWPORT COVERAGE / LOADING STATUS -->
+      <div id="map-status-pill" class="map-status-pill">
+        <span id="map-status-text">📡 Loading viewport towers...</span>
+      </div>
+
+      <div class="map-controls-group">
+        <button id="btn-toggle-tactical-layer" class="map-btn" title="Toggle Map Style">🗺️</button>
+        <button id="btn-recenter-map" class="map-btn" title="Center on GPS">🎯</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // State - Default to Georgetown Township, MI until GPS fix arrives
+    let userPos = { lat: 42.8778, lon: -85.8300, accuracy: 0 };
+    let selectedCarrier = 'AT&T';
+    let radarTowers = [];
+    let mapTowers = [];
+    let nearestTower = null;
+    let wakeLock = null;
+    let wakeLockEnabled = true;
+    let map, userMarker, towerMarkersGroup, towerRingsGroup, selectedTowerRing, bearingLine;
+    let mapInitializedView = false;
+
+    // Persistent anchored tower stats state (Item 2)
+    let selectedMapTower = null;
+    let selectedTowerPopup = null;
+    let mapAbortController = null;
+
+    // Tactical Layers
+    let darkLayer, satLayer, colorLayer;
+    let layerIndex = 0;
+
+    // Compass state & Manual Calibration Trim
+    let rawHeading = 0;
+    let compassTrim = 0;
+    let currentDialHeading = 0;
+    let currentPointerAngle = 0;
+    let hasAbsoluteCompass = false;
+    let orientationAttached = false;
+    let compassLiveDataSeen = false;
+
+    // Geo / distance helpers for keeping live stats accurate in pinned overlays
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000.0;
+      const toRad = d => (d * Math.PI) / 180;
+      const p1 = toRad(lat1), p2 = toRad(lat2);
+      const dp = toRad(lat2 - lat1), dl = toRad(lon2 - lon1);
+      const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // Wake Lock
+    async function requestWakeLock() {
+      if ('wakeLock' in navigator) {
+        try { wakeLock = await navigator.wakeLock.request('screen'); updateWakeUI(true); }
+        catch (e) { updateWakeUI(false); }
+      }
+    }
+    function releaseWakeLock() { if (wakeLock) { wakeLock.release(); wakeLock = null; } updateWakeUI(false); }
+    function updateWakeUI(active) {
+      const btn = document.getElementById('wake-toggle');
+      const text = document.getElementById('wake-text');
+      if (active) { btn.classList.add('wake-active'); text.innerText = 'WAKE ON'; }
+      else { btn.classList.remove('wake-active'); text.innerText = 'WAKE OFF'; }
+    }
+    document.getElementById('wake-toggle').addEventListener('click', () => {
+      wakeLockEnabled = !wakeLockEnabled;
+      if (wakeLockEnabled) requestWakeLock(); else releaseWakeLock();
+    });
+
+    // Calibration Buttons
+    document.getElementById('btn-flip-180').addEventListener('click', () => {
+      compassTrim = (compassTrim + 180) % 360;
+      updateCalibLabel();
+    });
+    document.getElementById('btn-nudge-minus').addEventListener('click', () => {
+      compassTrim = (compassTrim - 10 + 360) % 360;
+      updateCalibLabel();
+    });
+    document.getElementById('btn-nudge-plus').addEventListener('click', () => {
+      compassTrim = (compassTrim + 10) % 360;
+      updateCalibLabel();
+    });
+    document.getElementById('btn-reset-calib').addEventListener('click', () => {
+      compassTrim = 0;
+      updateCalibLabel();
+    });
+
+    function updateCalibLabel() {
+      document.getElementById('calib-offset-label').innerText = `TRIM: ${compassTrim > 180 ? compassTrim - 360 : compassTrim}°`;
+    }
+
+    // Hard Reload / Cache Clear Button
+    function forceClearCacheAndReload() {
+      const btn = document.getElementById('btn-force-reload');
+      if (btn) {
+        btn.style.background = 'rgba(234,179,8,0.25)';
+        btn.style.borderColor = '#eab308';
+        btn.innerHTML = '<span>⏳</span> <span>RELOADING...</span>';
+      }
+      try {
+        if ('caches' in window) caches.keys().then(names => names.forEach(name => caches.delete(name)));
+        localStorage.clear();
+        sessionStorage.clear();
+      } catch (e) {}
+      setTimeout(() => {
+        const url = new URL(window.location.href);
+        url.searchParams.set('nocache', Date.now().toString());
+        window.location.href = url.toString();
+      }, 250);
+    }
+    const reloadBtn = document.getElementById('btn-force-reload');
+    if (reloadBtn) reloadBtn.addEventListener('click', forceClearCacheAndReload);
+
+    // Item 1: Enable Live Compass by Default on Load
+    function attachOrientationListeners() {
+      if (orientationAttached) return;
+      orientationAttached = true;
+      window.addEventListener('deviceorientationabsolute', handleOrientation, true);
+      window.addEventListener('deviceorientation', handleOrientation, true);
+    }
+
+    async function requestCompassAccess(fromGesture = false) {
+      const compassBtn = document.getElementById('btn-enable-compass');
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try {
+          const resp = await DeviceOrientationEvent.requestPermission();
+          if (resp === 'granted') {
+            attachOrientationListeners();
+            if (compassBtn) compassBtn.style.display = 'none';
+            return true;
+          }
+          if (compassBtn && fromGesture) {
+            compassBtn.style.display = 'inline-flex';
+            compassBtn.innerText = '⚠️ COMPASS BLOCKED — ALLOW MOTION IN SAFARI SETTINGS';
+          }
+          return false;
+        } catch (e) {
+          // On iOS Safari, calling requestPermission() on page load before user gesture throws NotAllowedError.
+          // Keep fallback banner visible and arm first-interaction auto-activation.
+          if (compassBtn && !orientationAttached) {
+            compassBtn.style.display = 'inline-flex';
+          }
+          return false;
+        }
+      } else {
+        attachOrientationListeners();
+        if (compassBtn) compassBtn.style.display = 'none';
+        return true;
+      }
+    }
+
+    async function setupOrientation() {
+      const compassBtn = document.getElementById('btn-enable-compass');
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        // Attempt automatic activation right away on page load
+        const grantedOnLoad = await requestCompassAccess(false);
+        if (grantedOnLoad) return;
+
+        if (compassBtn) {
+          compassBtn.style.display = 'inline-flex';
+          compassBtn.addEventListener('click', () => requestCompassAccess(true));
+        }
+        // Automatically activate on the user's very first interaction anywhere on the page
+        const onFirstInteraction = async () => {
+          const ok = await requestCompassAccess(true);
+          if (ok || orientationAttached) {
+            window.removeEventListener('click', onFirstInteraction, true);
+            window.removeEventListener('touchend', onFirstInteraction, true);
+            window.removeEventListener('pointerup', onFirstInteraction, true);
+          }
+        };
+        window.addEventListener('click', onFirstInteraction, true);
+        window.addEventListener('touchend', onFirstInteraction, true);
+        window.addEventListener('pointerup', onFirstInteraction, true);
+      } else {
+        // Non-iOS (Android Chrome/Firefox, etc.): attach live orientation listeners immediately on load
+        attachOrientationListeners();
+        if (compassBtn) compassBtn.style.display = 'none';
+      }
+    }
+
+    function getScreenOrientationOffset() {
+      if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
+        return window.screen.orientation.angle;
+      }
+      if (typeof window.orientation === 'number') {
+        return window.orientation;
+      }
+      return 0;
+    }
+
+    function handleOrientation(e) {
+      let compass = null;
+      if (typeof e.webkitCompassHeading === 'number' && !Number.isNaN(e.webkitCompassHeading)) {
+        compass = e.webkitCompassHeading;
+      } else if (e.type === 'deviceorientationabsolute' || e.absolute === true) {
+        if (typeof e.alpha === 'number') {
+          hasAbsoluteCompass = true;
+          compass = (360 - e.alpha + getScreenOrientationOffset()) % 360;
+        }
+      } else if (!hasAbsoluteCompass && typeof e.alpha === 'number') {
+        compass = (360 - e.alpha + getScreenOrientationOffset()) % 360;
+      }
+
+      if (compass !== null) {
+        rawHeading = ((Math.round(compass) % 360) + 360) % 360;
+        if (!compassLiveDataSeen) {
+          compassLiveDataSeen = true;
+          const compassBtn = document.getElementById('btn-enable-compass');
+          if (compassBtn) compassBtn.style.display = 'none';
+        }
+      }
+    }
+
+    function shortestDelta(target, current) { return ((target - current) % 360 + 540) % 360 - 180; }
+
+    function updateMapUserArrowHeading(headingDeg) {
+      if (!userMarker) return;
+      const el = userMarker.getElement();
+      if (!el) return;
+      const rotor = el.querySelector('.map-user-arrow-rotor');
+      if (rotor) {
+        rotor.style.transform = `rotate(${headingDeg}deg)`;
+      }
+    }
+
+    function runAnimationLoop() {
+      const calibratedHeading = (rawHeading + compassTrim) % 360;
+      document.getElementById('telem-compass').innerText = `${calibratedHeading.toString().padStart(3, '0')}°`;
+
+      const dialDelta = shortestDelta(calibratedHeading, currentDialHeading);
+      currentDialHeading += dialDelta * 0.18;
+
+      const cardinals = document.getElementById('radar-cardinals');
+      if (cardinals) cardinals.style.transform = `rotate(${-currentDialHeading}deg)`;
+
+      // Item 3: Rotate tactical map directional user arrow smoothly with live compass heading
+      updateMapUserArrowHeading(currentDialHeading);
+
+      if (nearestTower) {
+        const towerBearing = nearestTower.bearing_deg;
+        const targetPointer = towerBearing - currentDialHeading;
+        const pointerDelta = shortestDelta(targetPointer, currentPointerAngle);
+        currentPointerAngle += pointerDelta * 0.18;
+
+        const pointer = document.getElementById('pointer-assembly');
+        if (pointer) pointer.style.transform = `rotate(${currentPointerAngle}deg)`;
+
+        const relDiff = ((targetPointer) % 360 + 540) % 360 - 180;
+        document.getElementById('telem-rel').innerText = `${relDiff > 0 ? '+' : ''}${Math.round(relDiff)}°`;
+
+        const pill = document.getElementById('steering-pill');
+        const pillText = document.getElementById('steering-text');
+        const pillIcon = document.getElementById('steering-icon');
+
+        if (Math.abs(relDiff) <= 8) {
+          pill.classList.add('locked');
+          pillIcon.innerText = '🎯';
+          pillText.innerText = `LOCKED ON ${nearestTower.carrier} ${nearestTower.radio} (${nearestTower.distance_mi} MI)`;
+        } else {
+          pill.classList.remove('locked');
+          pillIcon.innerText = '🧭';
+          const dir = relDiff > 0 ? 'RIGHT' : 'LEFT';
+          pillText.innerText = `TURN ${Math.round(Math.abs(relDiff))}° ${dir} ➔ ${nearestTower.carrier} TOWER (${nearestTower.distance_mi} MI)`;
+        }
+      } else {
+        const pillText = document.getElementById('steering-text');
+        if (pillText) pillText.innerText = 'SEARCHING NEAREST TOWER...';
+      }
+
+      requestAnimationFrame(runAnimationLoop);
+    }
+
+    // Geolocation (updates userMarker & radar towers without wiping panned map towers)
+    let lastGeoLoadTs = 0;
+    function startGeolocation() {
+      if (!('geolocation' in navigator)) return;
+      navigator.geolocation.watchPosition(
+        (pos) => {
+          userPos.lat = pos.coords.latitude;
+          userPos.lon = pos.coords.longitude;
+          userPos.accuracy = pos.coords.accuracy;
+          if (userMarker) {
+            userMarker.setLatLng([userPos.lat, userPos.lon]);
+            updateMapUserArrowHeading(currentDialHeading);
+          }
+
+          const now = Date.now();
+          if (now - lastGeoLoadTs > 4000) {
+            lastGeoLoadTs = now;
+            fetch(`/api/reverse-geocode?lat=${userPos.lat}&lon=${userPos.lon}`)
+              .then(r => r.json())
+              .then(d => {
+                if (d.city) {
+                  document.querySelector('.brand-badge').innerText = `📍 ${d.city.toUpperCase()}`;
+                }
+              })
+              .catch(() => {});
+
+            loadTowers();
+          }
+        },
+        (err) => console.warn(err),
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+      );
+    }
+
+    function getCompassDirection(deg) {
+      const directions = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+      return directions[Math.round(deg / 22.5) % 16];
+    }
+
+    function updateTelemetryUI(t) {
+      if (!t) return;
+      nearestTower = t;
+
+      const carrierTag = document.getElementById('target-carrier');
+      carrierTag.innerText = `${t.carrier.toUpperCase()} ${t.radio}`;
+      carrierTag.style.color = t.carrier_color;
+      carrierTag.style.borderColor = t.carrier_color;
+
+      document.getElementById('target-radio').innerText = t.band || `${t.radio} Cell Site`;
+      document.getElementById('sig-distance').innerText = `${t.distance_mi} MI`;
+      document.getElementById('sig-dist-detail').innerText = `${t.distance_ft.toLocaleString()} FT`;
+      document.getElementById('sig-dbm').innerText = `${t.rsrp_dbm} dBm`;
+      document.getElementById('sig-quality').innerText = t.quality;
+
+      const cardDir = getCompassDirection(t.bearing_deg);
+      document.getElementById('telem-bearing').innerText = `${Math.round(t.bearing_deg)}° ${cardDir}`;
+
+      const bars = document.querySelectorAll('.sig-bar');
+      bars.forEach((b, idx) => {
+        if (idx < t.bars) b.classList.add('active'); else b.classList.remove('active');
+      });
+
+      if (map && userMarker) {
+        if (bearingLine) map.removeLayer(bearingLine);
+        bearingLine = L.polyline([[userPos.lat, userPos.lon], [t.lat, t.lon]], {
+          color: t.carrier_color, weight: 3, dashArray: '6, 6', opacity: 0.85
+        }).addTo(map);
+      }
+    }
+
+    // Item 2: Persistent Anchored Tower Stats Overlay (stays anchored & open across pan/zoom/off-screen until explicitly closed)
+    function buildTowerOverlayElement(t) {
+      const distM = haversineMeters(userPos.lat, userPos.lon, t.lat, t.lon);
+      const distMi = (distM * 0.000621371).toFixed(2);
+      const distFt = Math.round(distM * 3.28084).toLocaleString();
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'tower-overlay-card';
+      wrapper.innerHTML = `
+        <div class="tower-overlay-head">
+          <div style="font-weight:800;font-size:0.9rem;color:${escapeHtml(t.carrier_color)};">
+            ${escapeHtml(t.carrier)} ${escapeHtml(t.radio)}
+          </div>
+          <button type="button" class="tower-overlay-close" title="Close stats overlay" aria-label="Close tower stats">✕</button>
+        </div>
+        <div class="tower-overlay-row"><span class="tower-overlay-key">Band</span><span class="tower-overlay-val">${escapeHtml(t.band || t.radio)}</span></div>
+        <div class="tower-overlay-row"><span class="tower-overlay-key">Distance</span><span class="tower-overlay-val">${distMi} mi (${distFt} ft)</span></div>
+        <div class="tower-overlay-row"><span class="tower-overlay-key">Est. Signal</span><span class="tower-overlay-val">${escapeHtml(t.rsrp_dbm)} dBm [${escapeHtml(t.quality)}]</span></div>
+        <div class="tower-overlay-row"><span class="tower-overlay-key">Coords</span><span class="tower-overlay-val">${Number(t.lat).toFixed(4)}, ${Number(t.lon).toFixed(4)}</span></div>
+        ${t.notes ? `<div class="tower-overlay-notes">${escapeHtml(t.notes)}</div>` : ''}
+        <button type="button" class="tower-lock-btn" style="background:${escapeHtml(t.carrier_color)};border:none;color:#fff;padding:6px 10px;border-radius:7px;font-weight:800;margin-top:8px;width:100%;cursor:pointer;">🎯 LOCK ON RADAR</button>
+      `;
+
+      L.DomEvent.disableClickPropagation(wrapper);
+      L.DomEvent.disableScrollPropagation(wrapper);
+
+      wrapper.querySelector('.tower-overlay-close').addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeTowerStatsOverlay();
+      });
+
+      wrapper.querySelector('.tower-lock-btn').addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        window.selectTower(t.id);
+      });
+
+      return wrapper;
+    }
+
+    function updateOffscreenPinIndicator() {
+      const pill = document.getElementById('offscreen-pin-pill');
+      const label = document.getElementById('offscreen-pin-label');
+      if (!pill || !map || !selectedMapTower) {
+        if (pill) pill.style.display = 'none';
+        return;
+      }
+      const inView = map.getBounds().contains([selectedMapTower.lat, selectedMapTower.lon]);
+      if (inView) {
+        pill.style.display = 'none';
+      } else {
+        label.innerText = `${selectedMapTower.carrier} ${selectedMapTower.radio} (${selectedMapTower.rsrp_dbm} dBm)`;
+        pill.style.display = 'flex';
+      }
+    }
+
+    function openTowerStatsOverlay(t) {
+      if (!map || !t) return;
+      selectedMapTower = t;
+
+      if (selectedTowerRing) {
+        map.removeLayer(selectedTowerRing);
+        selectedTowerRing = null;
+      }
+      selectedTowerRing = L.circleMarker([t.lat, t.lon], {
+        radius: 14,
+        color: '#ffffff',
+        weight: 2.5,
+        fillColor: t.carrier_color,
+        fillOpacity: 0.25,
+        interactive: false
+      }).addTo(map);
+
+      if (selectedTowerPopup) {
+        map.removeLayer(selectedTowerPopup);
+        selectedTowerPopup = null;
+      }
+
+      selectedTowerPopup = L.popup({
+        closeButton: false,
+        autoClose: false,
+        closeOnClick: false,
+        closeOnEscapeKey: false,
+        autoPan: false,
+        keepInView: false,
+        className: 'tower-stats-popup',
+        offset: [0, -10]
+      })
+        .setLatLng([t.lat, t.lon])
+        .setContent(buildTowerOverlayElement(t))
+        .addTo(map);
+
+      updateOffscreenPinIndicator();
+    }
+
+    function closeTowerStatsOverlay() {
+      selectedMapTower = null;
+      if (selectedTowerPopup && map) {
+        map.removeLayer(selectedTowerPopup);
+      }
+      selectedTowerPopup = null;
+      if (selectedTowerRing && map) {
+        map.removeLayer(selectedTowerRing);
+      }
+      selectedTowerRing = null;
+      updateOffscreenPinIndicator();
+    }
+
+    document.getElementById('btn-jump-pinned').addEventListener('click', () => {
+      if (map && selectedMapTower) {
+        map.panTo([selectedMapTower.lat, selectedMapTower.lon], { animate: true });
+      }
+    });
+    document.getElementById('btn-close-offscreen-pin').addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeTowerStatsOverlay();
+    });
+
+    // Item 4: Viewport / Bounding-Box Tower Loader with Zoom Limits
+    function updateMapStatusBadge(data, zoom) {
+      const el = document.getElementById('map-status-text');
+      if (!el) return;
+      if (!data) {
+        el.innerHTML = '⚠️ Tower lookup error';
+        return;
+      }
+
+      const shown = data.count || 0;
+      const total = data.total_in_bbox ?? shown;
+      const other = data.other_carriers_in_bbox || 0;
+      const osm = data.osm_status || 'cached';
+
+      let parts = [`📡 ${shown}${total > shown ? `/${total}` : ''} towers (Z${zoom})`];
+
+      if (shown === 0 && other > 0) {
+        parts.push(`· ${other} other-carrier in view`);
+      } else if (osm === 'zoom_in_to_fetch' && shown === 0) {
+        parts.push('· Zoom in (Z9+) for live OSM towers');
+      } else if (osm === 'unavailable' || osm === 'backoff') {
+        parts.push('· OSM Overpass busy (showing cached)');
+      } else if (osm === 'empty' && shown === 0) {
+        parts.push('· No mapped OSM towers here');
+      }
+
+      let html = escapeHtml(parts.join(' '));
+      if (shown === 0 && other > 0 && selectedCarrier !== 'ALL') {
+        html += ` <button type="button" class="map-status-action" onclick="window.switchToAllCarriers()">SHOW ALL</button>`;
+      }
+      el.innerHTML = html;
+    }
+
+    window.switchToAllCarriers = function() {
+      document.querySelectorAll('.filter-pill').forEach(p => {
+        p.classList.toggle('active', p.getAttribute('data-carrier') === 'ALL');
+      });
+      selectedCarrier = 'ALL';
+      loadTowers();
+      loadTowersForCurrentView();
+    };
+
+    async function loadTowersForCurrentView() {
+      if (!map) return;
+      try {
+        if (mapAbortController) mapAbortController.abort();
+        mapAbortController = new AbortController();
+
+        const bounds = map.getBounds();
+        const zoom = map.getZoom();
+        const bbox = [
+          bounds.getSouth().toFixed(5),
+          bounds.getWest().toFixed(5),
+          bounds.getNorth().toFixed(5),
+          bounds.getEast().toFixed(5)
+        ].join(',');
+        const enc = encodeURIComponent(selectedCarrier);
+
+        const url = `/api/towers?bbox=${encodeURIComponent(bbox)}&zoom=${zoom}&lat=${userPos.lat}&lon=${userPos.lon}&carrier=${enc}`;
+        const res = await fetch(url, { signal: mapAbortController.signal });
+        const data = await res.json();
+        mapTowers = data.towers || [];
+        renderMapTowers();
+        updateMapStatusBadge(data, zoom);
+        updateOffscreenPinIndicator();
+      } catch (e) {
+        if (e.name !== 'AbortError') {
+          console.error(e);
+          updateMapStatusBadge(null, map.getZoom());
+        }
+      }
+    }
+
+    // Radar-only nearest tower loader around user GPS
+    async function loadTowers() {
+      try {
+        const enc = encodeURIComponent(selectedCarrier);
+        const res = await fetch(`/api/towers?lat=${userPos.lat}&lon=${userPos.lon}&carrier=${enc}&radius=35`);
+        const data = await res.json();
+        radarTowers = data.towers || [];
+
+        radarTowers.sort((a, b) => {
+          const a5 = a.radio.includes('5G') ? 0 : 1;
+          const b5 = b.radio.includes('5G') ? 0 : 1;
+          if (a5 !== b5) return a5 - b5;
+          return a.distance_m - b.distance_m;
+        });
+
+        if (radarTowers.length > 0) {
+          updateTelemetryUI(radarTowers[0]);
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    function initMap() {
+      map = L.map('map', {
+        zoomControl: false,
+        attributionControl: false,
+        worldCopyJump: true
+      }).setView([userPos.lat, userPos.lon], 13);
+
+      darkLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 }).addTo(map);
+      L.control.scale({ imperial: true, metric: false, position: 'bottomleft' }).addTo(map);
+      satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18 });
+      colorLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 });
+
+      // Dynamic viewport bounding-box fetch on pan/zoom
+      let mapMoveTimer = null;
+      map.on('move', () => {
+        updateOffscreenPinIndicator();
+      });
+      map.on('moveend zoomend', () => {
+        updateOffscreenPinIndicator();
+        clearTimeout(mapMoveTimer);
+        mapMoveTimer = setTimeout(() => {
+          loadTowersForCurrentView();
+        }, 300);
+      });
+
+      // Item 3: Replace blue dot user marker with glowing rotatable directional arrow
+      const userArrowHtml = `
+        <div class="map-user-arrow-rotor" style="transform: rotate(${currentDialHeading}deg);">
+          <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="14" fill="rgba(14,165,233,0.16)" stroke="rgba(14,165,233,0.45)" stroke-width="1"/>
+            <polygon points="18,3 27,26 18,21 9,26" fill="#0ea5e9" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
+            <circle cx="18" cy="18" r="3.5" fill="#ffffff" stroke="#0ea5e9" stroke-width="1.5"/>
+          </svg>
+        </div>
+      `;
+      const userIcon = L.divIcon({
+        className: 'user-pos-icon',
+        html: userArrowHtml,
+        iconSize: [40, 40],
+        iconAnchor: [20, 20]
+      });
+      userMarker = L.marker([userPos.lat, userPos.lon], {
+        icon: userIcon,
+        zIndexOffset: 1000,
+        interactive: false
+      }).addTo(map);
+    }
+
+    function toggleTacticalLayer() {
+      layerIndex = (layerIndex + 1) % 3;
+      if (map.hasLayer(darkLayer)) map.removeLayer(darkLayer);
+      if (map.hasLayer(satLayer)) map.removeLayer(satLayer);
+      if (map.hasLayer(colorLayer)) map.removeLayer(colorLayer);
+
+      if (layerIndex === 0) { map.addLayer(darkLayer); darkLayer.bringToBack(); }
+      else if (layerIndex === 1) { map.addLayer(satLayer); satLayer.bringToBack(); }
+      else { map.addLayer(colorLayer); colorLayer.bringToBack(); }
+    }
+    document.getElementById('btn-toggle-tactical-layer').addEventListener('click', toggleTacticalLayer);
+
+    function renderMapTowers() {
+      if (!map) return;
+      if (towerMarkersGroup) {
+        map.removeLayer(towerMarkersGroup);
+        towerMarkersGroup = null;
+      }
+      if (towerRingsGroup) {
+        map.removeLayer(towerRingsGroup);
+        towerRingsGroup = null;
+      }
+
+      const zoom = map.getZoom();
+      const showRings = zoom >= 11 && mapTowers.length <= 80;
+      if (showRings) {
+        towerRingsGroup = L.layerGroup().addTo(map);
+      }
+
+      const useCluster = typeof L.markerClusterGroup === 'function';
+      if (useCluster) {
+        towerMarkersGroup = L.markerClusterGroup({
+          chunkedLoading: true,
+          maxClusterRadius: zoom >= 12 ? 32 : 48,
+          disableClusteringAtZoom: 14,
+          spiderfyOnMaxZoom: true,
+          showCoverageOnHover: false
+        });
+      } else {
+        towerMarkersGroup = L.layerGroup();
+      }
+      towerMarkersGroup.addTo(map);
+
+      mapTowers.forEach((t) => {
+        const is5G = (t.radio || '').includes('5G');
+
+        if (showRings && towerRingsGroup) {
+          const covRing = L.circle([t.lat, t.lon], {
+            radius: is5G ? 1400 : 2200,
+            color: t.carrier_color,
+            weight: 1,
+            opacity: 0.35,
+            fillColor: t.carrier_color,
+            fillOpacity: 0.05,
+            interactive: false
+          });
+          towerRingsGroup.addLayer(covRing);
+        }
+
+        const dotSize = is5G ? 18 : 14;
+        const borderStyle = is5G ? '2.5px solid #00ff88' : '1.5px solid #ffffff';
+        const markerIcon = L.divIcon({
+          className: 'tower-dot-icon',
+          html: `<div style="width:${dotSize}px;height:${dotSize}px;border-radius:50%;background:${escapeHtml(t.carrier_color)};border:${borderStyle};box-shadow:0 0 8px ${escapeHtml(t.carrier_color)};"></div>`,
+          iconSize: [dotSize, dotSize],
+          iconAnchor: [dotSize / 2, dotSize / 2]
+        });
+
+        const marker = L.marker([t.lat, t.lon], {
+          icon: markerIcon
+        });
+
+        marker.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          openTowerStatsOverlay(t);
+        });
+
+        towerMarkersGroup.addLayer(marker);
+      });
+    }
+
+    window.selectTower = function(id) {
+      const t = (selectedMapTower && selectedMapTower.id === id ? selectedMapTower : null)
+        || mapTowers.find(x => x.id === id)
+        || radarTowers.find(x => x.id === id);
+      if (t) {
+        updateTelemetryUI(t);
+        switchView('radar');
+      }
+    };
+
+    function switchView(view) {
+      const tabRadar = document.getElementById('tab-radar');
+      const tabMap = document.getElementById('tab-map');
+      const radarView = document.getElementById('radar-view');
+      const mapView = document.getElementById('map-view');
+
+      if (view === 'radar') {
+        tabRadar.classList.add('active'); tabMap.classList.remove('active');
+        radarView.style.display = 'flex'; mapView.style.display = 'none';
+      } else {
+        tabMap.classList.add('active'); tabRadar.classList.remove('active');
+        radarView.style.display = 'none'; mapView.style.display = 'block';
+        if (map) {
+          setTimeout(() => {
+            map.invalidateSize();
+            if (!mapInitializedView) {
+              mapInitializedView = true;
+              map.setView([userPos.lat, userPos.lon], 13);
+            }
+            updateMapUserArrowHeading(currentDialHeading);
+            loadTowersForCurrentView();
+          }, 50);
+        }
+      }
+    }
+
+    document.getElementById('tab-radar').addEventListener('click', () => switchView('radar'));
+    document.getElementById('tab-map').addEventListener('click', () => switchView('map'));
+    document.getElementById('btn-recenter-map').addEventListener('click', () => {
+      if (map) map.setView([userPos.lat, userPos.lon], 14, { animate: true });
+    });
+
+    document.querySelectorAll('.filter-pill').forEach(pill => {
+      pill.addEventListener('click', (e) => {
+        document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
+        e.currentTarget.classList.add('active');
+        selectedCarrier = e.currentTarget.getAttribute('data-carrier');
+        loadTowers();
+        if (map) loadTowersForCurrentView();
+      });
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initMap();
+      setupOrientation();
+      startGeolocation();
+      loadTowers();
+      loadTowersForCurrentView();
+      requestWakeLock();
+      runAnimationLoop();
+    });
+  </script>
+</body>
+</html>
