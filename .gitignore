@@ -3,3 +3,4 @@
 __pycache__/
 opencellid-data/
 cell_towers.db
+.opencellid-token
