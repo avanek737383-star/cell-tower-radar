@@ -283,6 +283,12 @@
     .calib-btn:active { background: var(--att); }
 
     /* RADAR DISK - RIGID PIXEL DIMENSIONS & NO HOP */
+    /* Locked state (Andrew, Dec 15 2026): when the steering pill reads
+       LOCKED ON (within 8° of the tower bearing), the whole disk eases
+       from blue to green — arrow, shaft, rings, crosshairs, frame glow,
+       center hub, and the E/S/W cardinals (N stays red). The 0.6s
+       transitions make it a graceful fade instead of a snap, and jitter
+       right at the 8° boundary just blends partway. */
     .radar-frame {
       width: 270px;
       height: 270px;
@@ -296,14 +302,22 @@
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+      transition: border-color 0.6s ease, box-shadow 0.6s ease;
+    }
+    .radar-frame.locked {
+      border-color: var(--radar-green);
+      box-shadow: 0 0 34px rgba(0, 255, 136, 0.35), inset 0 0 30px rgba(0, 255, 136, 0.14);
     }
 
-    .radar-ring { position: absolute; border-radius: 50%; border: 1px dashed rgba(14, 165, 233, 0.25); }
+    .radar-ring { position: absolute; border-radius: 50%; border: 1px dashed rgba(14, 165, 233, 0.25); transition: border-color 0.6s ease; }
     .radar-ring.r1 { width: 33%; height: 33%; }
     .radar-ring.r2 { width: 66%; height: 66%; }
     .radar-ring.r3 { width: 100%; height: 100%; border-style: solid; border-color: rgba(14, 165, 233, 0.4); }
-    .crosshair-h { position: absolute; width: 100%; height: 1px; background: rgba(14, 165, 233, 0.2); }
-    .crosshair-v { position: absolute; height: 100%; width: 1px; background: rgba(14, 165, 233, 0.2); }
+    .radar-frame.locked .radar-ring { border-color: rgba(0, 255, 136, 0.35); }
+    .radar-frame.locked .radar-ring.r3 { border-color: rgba(0, 255, 136, 0.55); }
+    .crosshair-h { position: absolute; width: 100%; height: 1px; background: rgba(14, 165, 233, 0.2); transition: background-color 0.6s ease; }
+    .crosshair-v { position: absolute; height: 100%; width: 1px; background: rgba(14, 165, 233, 0.2); transition: background-color 0.6s ease; }
+    .radar-frame.locked .crosshair-h, .radar-frame.locked .crosshair-v { background: rgba(0, 255, 136, 0.3); }
 
     /* COMPASS ROSE */
     .radar-cardinals {
@@ -313,6 +327,10 @@
 
     .card-n, .card-s, .card-e, .card-w {
       position: absolute; font-size: 0.75rem; font-weight: 900; color: rgba(14, 165, 233, 0.85);
+      transition: color 0.6s ease;
+    }
+    .radar-frame.locked .card-s, .radar-frame.locked .card-e, .radar-frame.locked .card-w {
+      color: var(--radar-green);
     }
     .card-n { top: 6px; left: 50%; transform: translateX(-50%); color: #ff3366; }
     .card-s { bottom: 6px; left: 50%; transform: translateX(-50%); }
@@ -330,16 +348,31 @@
       width: 0; height: 0;
       border-left: 14px solid transparent; border-right: 14px solid transparent; border-bottom: 42px solid var(--att);
       filter: drop-shadow(0 0 10px var(--att));
+      transition: border-bottom-color 0.6s ease, filter 0.6s ease;
+    }
+    .radar-frame.locked .directional-arrow {
+      border-bottom-color: var(--radar-green);
+      filter: drop-shadow(0 0 12px var(--radar-green));
     }
 
+    /* Shaft color lives in background-color (masked to a fade) so it can
+       transition blue -> green; a gradient background cannot. */
     .pointer-shaft {
       position: absolute; top: 52px; left: 50%; transform: translateX(-50%);
-      width: 4px; height: 50px; background: linear-gradient(to bottom, var(--att), transparent);
+      width: 4px; height: 50px; background-color: var(--att);
+      -webkit-mask-image: linear-gradient(to bottom, #000, transparent);
+      mask-image: linear-gradient(to bottom, #000, transparent);
+      transition: background-color 0.6s ease;
     }
+    .radar-frame.locked .pointer-shaft { background-color: var(--radar-green); }
 
     .radar-center-hub {
       position: absolute; width: 18px; height: 18px; background: #ffffff;
       border: 3px solid var(--att); border-radius: 50%; box-shadow: 0 0 14px var(--att); z-index: 5;
+      transition: border-color 0.6s ease, box-shadow 0.6s ease;
+    }
+    .radar-frame.locked .radar-center-hub {
+      border-color: var(--radar-green); box-shadow: 0 0 16px var(--radar-green);
     }
 
     /* TELEMETRY CARD WITH EMBEDDED STEERING BANNER (IMMOBILIZES VIEW) */
@@ -369,6 +402,8 @@
       justify-content: center;
       gap: 6px;
       text-align: center;
+      transition: background-color 0.6s ease, border-color 0.6s ease,
+        color 0.6s ease, box-shadow 0.6s ease;
     }
 
     .steering-pill.locked {
@@ -711,7 +746,7 @@
       </div>
 
       <!-- RADAR DISK -->
-      <div class="radar-frame">
+      <div class="radar-frame" id="radar-frame">
         <div class="radar-ring r1"></div>
         <div class="radar-ring r2"></div>
         <div class="radar-ring r3"></div>
@@ -1098,12 +1133,20 @@
         const pillText = document.getElementById('steering-text');
         const pillIcon = document.getElementById('steering-icon');
 
+        // Locked (within 8°): pill AND the whole radar disk ease to
+        // green together (Andrew, Dec 15 2026) — arrow, shaft, rings,
+        // crosshairs, frame glow, hub, E/S/W. CSS transitions do the
+        // graceful fade; this just flips the class on the same
+        // condition that drives the pill, so they never disagree.
+        const radarFrame = document.getElementById('radar-frame');
         if (Math.abs(relDiff) <= 8) {
           pill.classList.add('locked');
+          if (radarFrame) radarFrame.classList.add('locked');
           pillIcon.innerText = '🎯';
           pillText.innerText = `LOCKED ON ${nearestTower.carrier} ${nearestTower.radio} (${nearestTower.distance_mi} MI)`;
         } else {
           pill.classList.remove('locked');
+          if (radarFrame) radarFrame.classList.remove('locked');
           pillIcon.innerText = '🧭';
           const dir = relDiff > 0 ? 'RIGHT' : 'LEFT';
           pillText.innerText = `TURN ${Math.round(Math.abs(relDiff))}° ${dir} ➔ ${nearestTower.carrier} TOWER (${nearestTower.distance_mi} MI)`;
@@ -1111,6 +1154,8 @@
       } else {
         const pillText = document.getElementById('steering-text');
         if (pillText) pillText.innerText = 'SEARCHING NEAREST TOWER...';
+        const radarFrame = document.getElementById('radar-frame');
+        if (radarFrame) radarFrame.classList.remove('locked');
       }
 
       requestAnimationFrame(runAnimationLoop);

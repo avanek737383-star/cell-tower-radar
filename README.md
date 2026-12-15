@@ -9,10 +9,21 @@ honest estimates (log-distance path loss), labeled with provenance.
 - Serve: `python3 server.py` → 127.0.0.1:8099, Tailscale Serve HTTPS :8447.
   OpenRC service `cell-tower-radar` (supervise-daemon).
 - Version: see `VERSION` / `static/version.json` / `/api/health`
-  (v1.2.1, Dec 15, 2026).
+  (v1.2.2, Dec 15, 2026).
 - Tests: `python3 test_cellradar.py` (static checks + geometry units).
 - Secrets/data stay out of git: `.opencellid-token`, `cell_towers.db`,
   `opencellid-data/`, logs (see `.gitignore`).
+
+## v1.2.2 — Dec 15, 2026 (locked = green disk)
+
+- Andrew's screenshot: pill read LOCKED ON (green) while the compass
+  arrow and disk stayed blue. Now the whole disk eases blue → green
+  when locked (same within-8° condition as the pill, so they never
+  disagree): arrow, shaft, rings, crosshairs, frame border/glow,
+  center hub, and E/S/W cardinals — N stays red. 0.6 s CSS transitions
+  make it a graceful fade; jitter at the 8° boundary blends partway
+  instead of snapping. Shaft color moved to a masked background-color
+  so it can transition (gradients can't).
 
 ## v1.2.1 — Dec 15, 2026 (legend: tactical map only)
 

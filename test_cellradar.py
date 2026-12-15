@@ -129,5 +129,27 @@ check("legend ranges use en dash", "-75\u2013-90" in html and "-90\u2013-105" in
 check("no ellipsis ranges left", "-75\u2026-90" not in html and "-90\u2026-105" not in html)
 check("legend row uses full width", "justify-content: space-between" in html)
 
+# v1.2.2 (Andrew, Dec 15 2026): locked state turns the whole radar disk
+# green gracefully — arrow, shaft, rings, crosshairs, frame glow, hub,
+# E/S/W cardinals (N stays red) — on the same <=8° condition as the pill
+for needle in ('id="radar-frame"', ".radar-frame.locked .directional-arrow",
+               ".radar-frame.locked .pointer-shaft",
+               ".radar-frame.locked .radar-ring",
+               ".radar-frame.locked .crosshair-h",
+               ".radar-frame.locked .radar-center-hub",
+               ".radar-frame.locked .card-s",
+               "border-bottom-color: var(--radar-green)",
+               "transition: border-bottom-color 0.6s ease",
+               "radarFrame.classList.add('locked')",
+               "radarFrame.classList.remove('locked')"):
+    check(f"v1.2.2 lock-green: {needle[:44]}", needle in html)
+check("lock-green driven by same 8-degree condition as pill",
+      html.index("Math.abs(relDiff) <= 8") < html.index("radarFrame.classList.add('locked')")
+      < html.index("pillText.innerText = `LOCKED ON"))
+check("north stays red when locked",
+      ".radar-frame.locked .card-n" not in html)
+check("shaft uses mask so its color can transition",
+      "mask-image: linear-gradient(to bottom, #000, transparent)" in html)
+
 print(f"\n{len(fails)} failure(s)")
 sys.exit(1 if fails else 0)
