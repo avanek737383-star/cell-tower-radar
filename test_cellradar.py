@@ -32,9 +32,23 @@ check("env hysteresis 8s", ">= 8000" in html)
 
 # Compass banner -> retry prompt, then instructions modal
 for needle in ('id="compass-modal-backdrop"', "openCompassHelp",
-               "requestCompassAccess(true, true)", "Website Data",
-               "cannot open iOS Settings", "COMPASS BLOCKED — TAP FOR FIX"):
+               "requestCompassAccess(true)", "Website Data",
+               "can't open iOS Settings", "COMPASS BLOCKED — TAP FOR FIX"):
     check(f"compass: {needle}", needle in html)
+
+# v1.1.1: gesture-only permission request, honest states, direct fallback
+for needle in ("compassRequestInFlight", "compassGrantedNoData",
+               "TAP TO ENABLE COMPASS", "COMPASS GRANTED, NO HEADING",
+               'id="btn-compass-open-direct"', "Open CellRadar directly",
+               'id="compass-modal-context"', "compassLastOutcome",
+               "window.top !== window.self"):
+    check(f"compass v1.1.1: {needle}", needle in html)
+check("no on-load permission request", "grantedOnLoad" not in html
+      and "requestCompassAccess(false, " not in html)
+check("no triple-fire tap handlers", "'touchend', onFirstInteraction" not in html
+      and "'pointerup', onFirstInteraction" not in html)
+check("requestPermission called in exactly one place (gesture handler path)",
+      html.count("await DeviceOrientationEvent.requestPermission()") == 1)
 
 # Carrier row centered
 check("carrier row centered", "justify-content: safe center" in html)

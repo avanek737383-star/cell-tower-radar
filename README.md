@@ -9,10 +9,29 @@ honest estimates (log-distance path loss), labeled with provenance.
 - Serve: `python3 server.py` → 127.0.0.1:8099, Tailscale Serve HTTPS :8447.
   OpenRC service `cell-tower-radar` (supervise-daemon).
 - Version: see `VERSION` / `static/version.json` / `/api/health`
-  (v1.1.0, Dec 14, 2026 — first version-tracked release).
+  (v1.1.1, Dec 15, 2026).
 - Tests: `python3 test_cellradar.py` (static checks + geometry units).
 - Secrets/data stay out of git: `.opencellid-token`, `cell_towers.db`,
   `opencellid-data/`, logs (see `.gitignore`).
+
+## v1.1.1 — Dec 15, 2026 (compass permission inside Service Launcher)
+
+- Andrew's screenshot: "Compass is blocked" modal inside the launcher
+  viewer. Two causes, same family as the Dec 15 mic fix: (1) the
+  launcher iframe was not delegating motion sensors to this
+  cross-origin frame (fixed in Service Launcher v1.0.12:
+  `accelerometer; gyroscope; magnetometer`); (2) CellRadar called
+  `DeviceOrientationEvent.requestPermission()` on page load, which iOS
+  only honors from a tap, then mislabeled the banner BLOCKED before any
+  denial, triple-fired the request per tap (click+touchend+pointerup),
+  and looped forever if permission was granted but no heading arrived.
+- Now: permission is requested only from a tap, one request in flight,
+  banner states are honest (tap-to-enable / blocked / granted-but-no-
+  heading), the help modal names the actual outcome (denied vs error
+  name vs granted-no-data, embedded vs direct) and offers "Open
+  CellRadar directly ↗" before the delete-website-data last resort.
+- Real proof is Andrew's iPhone tap: Allow prompt inside the launcher,
+  heading moving on the rose.
 
 ## v1.1.0 — Dec 14, 2026 (Andrew's screenshot fixes)
 
