@@ -7,6 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0a0e17">
+  <script>if (window.self !== window.top) document.documentElement.classList.add('embedded');</script>
 
   <!-- Leaflet CSS & JS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
@@ -49,6 +50,11 @@
     }
 
     /* HEADER */
+    /* Inside the Service Launcher viewer the floating Awake/X row sits
+       below the safe-area inset at top-right; pad the header below it so
+       the brand badge, RELOAD, and carrier pills are never overshadowed
+       (Andrew's Dec 15 2026 screenshot; same fix as the other services). */
+    html.embedded #header { padding-top: calc(env(safe-area-inset-top) + 76px); }
     #header {
       background: var(--card);
       backdrop-filter: blur(14px);
@@ -140,14 +146,16 @@
     .filter-pill.tmo.active { border-color: var(--tmobile); color: var(--tmobile); background: rgba(236, 72, 153, 0.2); }
     .filter-pill.all.active { border-color: var(--radar-green); color: var(--radar-green); background: rgba(0, 255, 136, 0.2); }
 
-    /* COMPACT RSRP LEGEND + AUTO-ENV STATUS CHIP (under the view tabs;
-       replaced the manual Signal ENV pills + big map legend, Dec 14 2026) */
+    /* COMPACT SIGNAL LEGEND + ENV STATUS CHIP, one line (Andrew,
+       Dec 15 2026): bars emoji only (no "RSRP" text), no "AUTO:" prefix,
+       environment abbreviated OR / IN / DIN so the chip sits on the same
+       level as the legend instead of wrapping underneath it. */
     .legend-row {
       display: flex;
       align-items: center;
       justify-content: safe center;
-      gap: 5px 10px;
-      flex-wrap: wrap;
+      gap: 4px 8px;
+      flex-wrap: nowrap;
       font-size: 0.66rem;
       font-weight: 700;
       color: var(--text-muted);
@@ -156,13 +164,18 @@
     .legend-item { display: inline-flex; align-items: center; gap: 4px; font-family: ui-monospace, monospace; }
     .legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
     .env-chip {
-      display: inline-flex; align-items: center; gap: 4px;
+      display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
       border: 1px solid rgba(245, 158, 11, 0.55);
       background: rgba(245, 158, 11, 0.14);
       color: #fbbf24;
       border-radius: 999px;
       padding: 2px 8px;
       font-size: 0.66rem; font-weight: 800; letter-spacing: 0.2px;
+    }
+
+    @media (max-width: 380px) {
+      .legend-row { gap: 3px 5px; font-size: 0.6rem; }
+      .env-chip { padding: 2px 6px; font-size: 0.6rem; }
     }
 
     /* COMPASS HELP MODAL */
@@ -673,14 +686,14 @@
       <div id="tab-map" class="view-tab">🗺️ TACTICAL MAP</div>
     </div>
 
-    <!-- COMPACT RSRP LEGEND + AUTO-DETECTED SIGNAL ENV (status only, no manual control) -->
-    <div class="legend-row" id="legend-row" title="Coverage = estimated RSRP (best tower), colors match the heatmap">
-      <span style="letter-spacing:0.4px;">📶 RSRP</span>
+    <!-- COMPACT SIGNAL LEGEND + ENV STATUS, one line (status only, no manual control) -->
+    <div class="legend-row" id="legend-row" title="Coverage = estimated RSRP in dBm (best tower), colors match the heatmap. Environment chip: OR = Outdoor, IN = Indoor, DIN = Deep Indoor (auto-detected)">
+      <span aria-hidden="true">📶</span>
       <span class="legend-item"><span class="legend-dot" style="background:#10b981;"></span>&gt;-75</span>
       <span class="legend-item"><span class="legend-dot" style="background:#eab308;"></span>-75…-90</span>
       <span class="legend-item"><span class="legend-dot" style="background:#f97316;"></span>-90…-105</span>
       <span class="legend-item"><span class="legend-dot" style="background:#ef4444;"></span>&lt;-105 dBm</span>
-      <span class="env-chip" id="env-chip" title="Signal environment is detected automatically from GPS accuracy, movement, and building footprint when available">🌤️ AUTO: OUTDOOR</span>
+      <span class="env-chip" id="env-chip" role="status" aria-label="Signal environment: Outdoor (auto-detected)" title="OR = Outdoor · IN = Indoor · DIN = Deep Indoor — auto-detected from GPS accuracy, movement, and building footprint when available">🌤️ OR</span>
     </div>
   </header>
 
@@ -1174,17 +1187,23 @@
       return { env, score, reasons };
     }
 
+    // Abbreviated chip (Andrew, Dec 15 2026): OR = Outdoor, IN = Indoor,
+    // DIN = Deep Indoor. Full name stays in the aria-label + title.
     const ENV_CHIP = {
-      outdoor: '🌤️ AUTO: OUTDOOR',
-      indoor: '🏠 AUTO: INDOOR',
-      deep: '🏢 AUTO: DEEP INDOOR'
+      outdoor: '🌤️ OR',
+      indoor: '🏠 IN',
+      deep: '🏢 DIN'
     };
+    const ENV_NAME = { outdoor: 'Outdoor', indoor: 'Indoor', deep: 'Deep Indoor' };
 
     function updateEnvChip() {
       const chip = document.getElementById('env-chip');
       if (!chip) return;
       chip.innerText = ENV_CHIP[detectedEnv] || ENV_CHIP.outdoor;
-      chip.title = `Auto-detected signal environment (heuristic): ${envReason}. ` +
+      chip.setAttribute('aria-label',
+        `Signal environment: ${ENV_NAME[detectedEnv] || ENV_NAME.outdoor} (auto-detected)`);
+      chip.title = 'OR = Outdoor · IN = Indoor · DIN = Deep Indoor. ' +
+        `Auto-detected (heuristic): ${envReason}. ` +
         'From GPS accuracy, movement, and building footprint when available.';
     }
 

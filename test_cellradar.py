@@ -25,7 +25,7 @@ for gone in ('data-env=', 'class="env-pill', "SIGNAL ENV:", 'id="wake-toggle"',
 
 # Auto signal environment
 for needle in ("inferSignalEnv", "applyEnvInference", "maybeFetchBuilding",
-               "/api/building", 'id="env-chip"', "AUTO: OUTDOOR",
+               "/api/building", 'id="env-chip"', "🌤️ OR", "🏠 IN", "🏢 DIN",
                "buildingInside", "stationarySec"):
     check(f"auto-env: {needle}", needle in html)
 check("env hysteresis 8s", ">= 8000" in html)
@@ -49,6 +49,19 @@ check("no triple-fire tap handlers", "'touchend', onFirstInteraction" not in htm
       and "'pointerup', onFirstInteraction" not in html)
 check("requestPermission called in exactly one place (gesture handler path)",
       html.count("await DeviceOrientationEvent.requestPermission()") == 1)
+
+# v1.1.2 design (Andrew, Dec 15 2026): header clears launcher Awake/X,
+# legend + env chip one line, no RSRP text, no AUTO: prefix, OR/IN/DIN
+for needle in ("document.documentElement.classList.add('embedded')",
+               "html.embedded #header",
+               "calc(env(safe-area-inset-top) + 76px)",
+               "flex-wrap: nowrap",
+               "OR = Outdoor", "DIN = Deep Indoor", "ENV_NAME"):
+    check(f"design v1.1.2: {needle}", needle in html)
+for gone in ("📶 RSRP", "AUTO: OUTDOOR", "AUTO: INDOOR", "AUTO: DEEP INDOOR"):
+    check(f"design v1.1.2 removed: {gone}", gone not in html)
+check("env chip inside legend row (same level)",
+      html.index('id="legend-row"') < html.index('id="env-chip"') < html.index("</header>"))
 
 # Carrier row centered
 check("carrier row centered", "justify-content: safe center" in html)

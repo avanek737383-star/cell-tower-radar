@@ -9,10 +9,23 @@ honest estimates (log-distance path loss), labeled with provenance.
 - Serve: `python3 server.py` → 127.0.0.1:8099, Tailscale Serve HTTPS :8447.
   OpenRC service `cell-tower-radar` (supervise-daemon).
 - Version: see `VERSION` / `static/version.json` / `/api/health`
-  (v1.1.1, Dec 15, 2026).
+  (v1.1.2, Dec 15, 2026).
 - Tests: `python3 test_cellradar.py` (static checks + geometry units).
 - Secrets/data stay out of git: `.opencellid-token`, `cell_towers.db`,
   `opencellid-data/`, logs (see `.gitignore`).
+
+## v1.1.2 — Dec 15, 2026 (header + legend design)
+
+- Andrew's screenshot: the launcher's floating Awake/X row overshadowed
+  the brand badge, RELOAD button, and carrier pills, and the
+  `AUTO: OUTDOOR` chip wrapped onto its own line under the RSRP legend.
+- Embedded (launcher viewer) header now pads below the Awake/X row
+  (`calc(env(safe-area-inset-top) + 76px)`, same pattern as the other
+  services), so nothing in the header hides under the overlay.
+- Legend + environment status are one line: bars emoji only (no "RSRP"
+  text), no "AUTO:" prefix, environment abbreviated **OR** (Outdoor) /
+  **IN** (Indoor) / **DIN** (Deep Indoor); full names stay in the chip
+  title/aria-label. Detection logic unchanged.
 
 ## v1.1.1 — Dec 15, 2026 (compass permission inside Service Launcher)
 
