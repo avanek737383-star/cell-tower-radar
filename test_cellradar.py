@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Static + unit checks for CellRadar (Dec 14, 2026 batch)."""
+import importlib.util
+import json
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+html = open(os.path.join(ROOT, "static", "index.html")).read()
+server_src = open(os.path.join(ROOT, "server.py")).read()
+fails = []
+
+
+def check(name, cond):
+    print(("PASS " if cond else "FAIL ") + name)
+    if not cond:
+        fails.append(name)
+
+
+# Removed controls stay removed (Andrew, Dec 14 2026)
+for gone in ('data-env=', 'class="env-pill', "SIGNAL ENV:", 'id="wake-toggle"',
+             "wakeLock", "WAKE ON", 'id="signal-legend"', "signal-legend-card",
+             "selectedEnv", "cellradar-env", "ALLOW MOTION IN SAFARI SETTINGS"):
+    check(f"removed: {gone}", gone not in html)
+
+# Auto signal environment
+for needle in ("inferSignalEnv", "applyEnvInference", "maybeFetchBuilding",
+               "/api/building", 'id="env-chip"', "AUTO: OUTDOOR",
+               "buildingInside", "stationarySec"):
+    check(f"auto-env: {needle}", needle in html)
+check("env hysteresis 8s", ">= 8000" in html)
+
+# Compass banner -> retry prompt, then instructions modal
+for needle in ('id="compass-modal-backdrop"', "openCompassHelp",
+               "requestCompassAccess(true, true)", "Website Data",
+               "cannot open iOS Settings", "COMPASS BLOCKED — TAP FOR FIX"):
+    check(f"compass: {needle}", needle in html)
+
+# Carrier row centered
+check("carrier row centered", "justify-content: safe center" in html)
+
+# Compact legend under the tabs, dots match heatmap stops
+check("legend under tabs",
+      html.index('id="tab-map"') < html.index('id="legend-row"') < html.index("</header>"))
+for hexcol in ("#10b981", "#eab308", "#f97316", "#ef4444"):
+    check(f"legend color {hexcol}", hexcol in html)
+
+# Heatmap: best-server, flat alpha, no stacking gradients
+check("heatmap flat alpha", "HEATMAP_ALPHA = 0.32" in html)
+check("heatmap best-server", "best = rsrp" in html or "rsrp > best" in html)
+check("heatmap no radial gradients", "createRadialGradient" not in html)
+check("heatmap uses Leaflet ll.lng (not ll.lon)", "ll.lng" in html and "ll.lon" not in html)
+
+# Current est. signal above tower count on tactical map
+check("map signal pill above status pill",
+      html.index('id="map-signal-pill"') < html.index('id="map-status-pill"'))
+check("map signal updated from telemetry", "map-signal-pill" in html.split("updateTelemetryUI")[1])
+
+# Server: building endpoint + version plumbing
+for needle in ('"/api/building"', '"/version.json"', '"version": VERSION',
+               "def building_lookup", "def _point_in_polygon"):
+    check(f"server: {needle}", needle in server_src)
+
+version = open(os.path.join(ROOT, "VERSION")).read().strip()
+check("VERSION semver-ish", version.count(".") == 2 and all(p.isdigit() for p in version.split(".")))
+vj = json.load(open(os.path.join(ROOT, "static", "version.json")))
+check("version.json matches VERSION", vj.get("version") == version)
+
+# Geometry units (import server without running it)
+spec = importlib.util.spec_from_file_location("cellradar_server", os.path.join(ROOT, "server.py"))
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+square = [(42.0, -85.0), (42.0, -84.999), (42.001, -84.999), (42.001, -85.0)]
+check("point inside building", mod._point_in_polygon(42.0005, -84.9995, square) is True)
+check("point outside building", mod._point_in_polygon(42.002, -84.9995, square) is False)
+d = mod._dist_to_ring_m(42.0015, -84.9995, square)
+check(f"distance to edge ~55m (got {d:.0f})", 40 < d < 75)
+check("server VERSION matches file", mod.VERSION == version)
+check("env attenuation intact", mod.ENV_ATTENUATION_DB == {"outdoor": 0.0, "indoor": 18.0, "deep": 30.0})
+
+print(f"\n{len(fails)} failure(s)")
+sys.exit(1 if fails else 0)

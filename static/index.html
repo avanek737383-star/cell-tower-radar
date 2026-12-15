@@ -108,19 +108,13 @@
       white-space: nowrap;
     }
 
-    .hud-btn.wake-active {
-      background: rgba(0, 255, 136, 0.18);
-      border-color: var(--radar-green);
-      color: var(--radar-green);
-      box-shadow: 0 0 12px rgba(0, 255, 136, 0.35);
-    }
-
-    /* FILTER BAR */
+    /* FILTER BAR (carrier options centered, Andrew Dec 14 2026) */
     .filter-bar {
       display: flex;
       gap: 6px;
       overflow-x: auto;
       scrollbar-width: none;
+      justify-content: safe center;
     }
     .filter-bar::-webkit-scrollbar { display: none; }
 
@@ -146,28 +140,58 @@
     .filter-pill.tmo.active { border-color: var(--tmobile); color: var(--tmobile); background: rgba(236, 72, 153, 0.2); }
     .filter-pill.all.active { border-color: var(--radar-green); color: var(--radar-green); background: rgba(0, 255, 136, 0.2); }
 
-    /* ENVIRONMENT SELECTOR (signal estimate context) */
-    .env-pill {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      color: var(--text-muted);
-      border-radius: 14px;
-      padding: 4px 10px;
-      font-size: 0.72rem;
+    /* COMPACT RSRP LEGEND + AUTO-ENV STATUS CHIP (under the view tabs;
+       replaced the manual Signal ENV pills + big map legend, Dec 14 2026) */
+    .legend-row {
+      display: flex;
+      align-items: center;
+      justify-content: safe center;
+      gap: 5px 10px;
+      flex-wrap: wrap;
+      font-size: 0.66rem;
       font-weight: 700;
-      cursor: pointer;
+      color: var(--text-muted);
       white-space: nowrap;
     }
-    .env-pill.active {
-      border-color: #f59e0b;
+    .legend-item { display: inline-flex; align-items: center; gap: 4px; font-family: ui-monospace, monospace; }
+    .legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .env-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      background: rgba(245, 158, 11, 0.14);
       color: #fbbf24;
-      background: rgba(245, 158, 11, 0.18);
-      box-shadow: 0 0 10px rgba(245, 158, 11, 0.35);
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 0.66rem; font-weight: 800; letter-spacing: 0.2px;
     }
-    .env-bar-label {
-      font-size: 0.66rem; font-weight: 800; letter-spacing: 0.5px;
-      color: var(--text-muted); align-self: center; white-space: nowrap;
+
+    /* COMPASS HELP MODAL */
+    .compass-modal-backdrop {
+      position: fixed; inset: 0; z-index: 2000;
+      background: rgba(0, 0, 0, 0.62);
+      display: none; align-items: center; justify-content: center;
+      padding: 18px;
     }
+    .compass-modal-backdrop.open { display: flex; }
+    .compass-modal {
+      background: var(--card); color: var(--text);
+      border: 1px solid var(--border); border-radius: 16px;
+      max-width: 380px; width: 100%; padding: 16px 18px;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+      font-size: 0.85rem; line-height: 1.45; user-select: text;
+    }
+    .compass-modal h2 { font-size: 1rem; margin-bottom: 8px; }
+    .compass-modal ol { margin: 8px 0 8px 20px; }
+    .compass-modal li { margin-bottom: 6px; }
+    .compass-modal .modal-note { color: var(--text-muted); font-size: 0.78rem; }
+    .compass-modal-actions { display: flex; gap: 8px; margin-top: 14px; }
+    .compass-modal-actions button {
+      flex: 1; padding: 9px 10px; border-radius: 10px; cursor: pointer;
+      font-weight: 800; font-size: 0.8rem;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.08); color: var(--text);
+    }
+    .compass-modal-actions button.primary { background: var(--att); color: #fff; border-color: var(--att); }
 
     .roaming-badge {
       display: inline-block;
@@ -397,11 +421,17 @@
       background: rgba(0, 255, 136, 0.14);
     }
 
-    .signal-legend-card {
-      position: absolute; top: 14px; left: 14px; z-index: 990;
-      background: rgba(10, 16, 26, 0.9); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-      border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.6); pointer-events: none;
+    /* CURRENT EST. SIGNAL (above the tower-count pill, lower-left) */
+    .map-signal-pill {
+      position: absolute; bottom: calc(var(--safe-bottom) + 74px); left: 14px; z-index: 990;
+      max-width: calc(100vw - 90px);
+      background: rgba(10, 16, 26, 0.92);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 0.74rem; font-weight: 800; color: var(--text);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.55);
+      pointer-events: none; white-space: nowrap;
     }
 
     /* VIEWPORT COVERAGE & STATUS PILL */
@@ -588,8 +618,7 @@
       .hud-btn { background: rgba(17, 24, 39, 0.06); border-color: rgba(17, 24, 39, 0.22); }
       .filter-pill { background: rgba(17, 24, 39, 0.05); border-color: rgba(17, 24, 39, 0.18); }
       .filter-pill.att.active { color: #ffffff; }
-      .env-pill { background: rgba(17, 24, 39, 0.05); border-color: rgba(17, 24, 39, 0.18); }
-      .env-pill.active { color: #b45309; border-color: #f59e0b; background: rgba(245, 158, 11, 0.16); }
+      .env-chip { color: #b45309; }
       .view-switcher { background: rgba(17, 24, 39, 0.07); border-color: rgba(17, 24, 39, 0.12); }
       .view-tab.active { color: #ffffff; }
       #radar-view { background: radial-gradient(circle at center, #ffffff 0%, #dbeafe 100%); }
@@ -598,7 +627,8 @@
       .steering-pill { background: rgba(17, 24, 39, 0.06); }
       .signal-grid { background: rgba(17, 24, 39, 0.05); }
       .sig-bar { background: rgba(17, 24, 39, 0.18); }
-      .signal-legend-card { background: rgba(255, 255, 255, 0.92); color: var(--text); box-shadow: 0 4px 20px rgba(17,24,39,0.18); }
+      .map-signal-pill { background: rgba(255, 255, 255, 0.92); box-shadow: 0 4px 16px rgba(17,24,39,0.18); }
+      .compass-modal-actions button { background: rgba(17,24,39,0.06); }
       .map-status-pill { background: rgba(255, 255, 255, 0.92); box-shadow: 0 4px 16px rgba(17,24,39,0.18); }
       .offscreen-pin-pill { background: rgba(255, 255, 255, 0.96); color: var(--text); box-shadow: 0 6px 24px rgba(17,24,39,0.22); }
       .offscreen-pin-jump { color: var(--text); }
@@ -626,10 +656,6 @@
         <span>🔄</span>
         <span>RELOAD</span>
       </button>
-      <button id="wake-toggle" class="hud-btn wake-active" title="Keep Screen Awake">
-        <span id="wake-icon">⚡</span>
-        <span id="wake-text">WAKE ON</span>
-      </button>
     </div>
 
     <!-- CARRIER FILTER PILLS -->
@@ -640,20 +666,41 @@
       <div class="filter-pill all" data-carrier="ALL">ALL CARRIERS</div>
     </div>
 
-    <!-- ENVIRONMENT SELECTOR: signal estimates are labeled for this context -->
-    <div class="filter-bar" id="env-bar">
-      <span class="env-bar-label">SIGNAL ENV:</span>
-      <div class="env-pill active" data-env="outdoor">🌤️ OUTDOOR</div>
-      <div class="env-pill" data-env="indoor">🏠 INDOOR</div>
-      <div class="env-pill" data-env="deep">🏢 DEEP INDOOR</div>
-    </div>
-
     <!-- VIEW SWITCHER -->
     <div class="view-switcher">
       <div id="tab-radar" class="view-tab active">🎯 DIRECTIONAL RADAR</div>
       <div id="tab-map" class="view-tab">🗺️ TACTICAL MAP</div>
     </div>
+
+    <!-- COMPACT RSRP LEGEND + AUTO-DETECTED SIGNAL ENV (status only, no manual control) -->
+    <div class="legend-row" id="legend-row" title="Coverage = estimated RSRP (best tower), colors match the heatmap">
+      <span style="letter-spacing:0.4px;">📶 RSRP</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#10b981;"></span>&gt;-75</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#eab308;"></span>-75…-90</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#f97316;"></span>-90…-105</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#ef4444;"></span>&lt;-105 dBm</span>
+      <span class="env-chip" id="env-chip" title="Signal environment is detected automatically from GPS accuracy, movement, and building footprint when available">🌤️ AUTO: OUTDOOR</span>
+    </div>
   </header>
+
+  <!-- COMPASS HELP MODAL (a web page cannot open iOS Settings directly) -->
+  <div id="compass-modal-backdrop" class="compass-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="compass-modal-title">
+    <div class="compass-modal">
+      <h2 id="compass-modal-title">🧭 Compass is blocked</h2>
+      <p>Safari hasn't given this page motion &amp; orientation access. A web page can't open iOS Settings for you, so here's the exact path:</p>
+      <ol>
+        <li>Tap <b>Try again</b> below and choose <b>Allow</b> if Safari asks.</li>
+        <li>If no prompt appears, Safari remembered an earlier “Don't Allow”: open <b>Settings → Apps → Safari</b>. If you see <b>Motion &amp; Orientation Access</b>, turn it on.</li>
+        <li>Otherwise go to <b>Settings → Apps → Safari → Advanced → Website Data</b>, delete this site's data, reload CellRadar, then tap the compass banner and choose <b>Allow</b>.</li>
+        <li>Make sure CellRadar is open in <b>Safari itself</b>, not inside another app's built-in browser.</li>
+      </ol>
+      <p class="modal-note">Note: current iOS has no single global Safari motion switch — permission is per-site, which is why deleting the site data brings the prompt back.</p>
+      <div class="compass-modal-actions">
+        <button id="btn-compass-modal-close" type="button">Close</button>
+        <button id="btn-compass-modal-retry" type="button" class="primary">Try again</button>
+      </div>
+    </div>
+  </div>
 
   <!-- CONTENT CONTAINER -->
   <main id="content-container">
@@ -744,14 +791,6 @@
     <!-- MAP VIEW -->
     <section id="map-view">
       <div id="map"></div>
-      <div id="signal-legend" class="signal-legend-card">
-        <div style="font-weight:800;font-size:0.72rem;letter-spacing:0.5px;color:var(--radar-cyan);margin-bottom:5px;">📶 RSRP SIGNAL STRENGTH</div>
-        <div style="display:flex;align-items:center;gap:6px;font-size:0.74rem;margin-bottom:3px;"><span style="width:8px;height:8px;border-radius:50%;background:#10b981;box-shadow:0 0 6px #10b981;"></span> <b>&gt; -75 dBm:</b> Excellent (5 Bars)</div>
-        <div style="display:flex;align-items:center;gap:6px;font-size:0.74rem;margin-bottom:3px;"><span style="width:8px;height:8px;border-radius:50%;background:#eab308;box-shadow:0 0 6px #eab308;"></span> <b>-75 to -90 dBm:</b> Good (4 Bars)</div>
-        <div style="display:flex;align-items:center;gap:6px;font-size:0.74rem;margin-bottom:3px;"><span style="width:8px;height:8px;border-radius:50%;background:#f97316;box-shadow:0 0 6px #f97316;"></span> <b>-90 to -105 dBm:</b> Fair (3 Bars)</div>
-        <div style="display:flex;align-items:center;gap:6px;font-size:0.74rem;"><span style="width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 6px #ef4444;"></span> <b>&lt; -105 dBm:</b> Fringe / Weak</div>
-        <div id="legend-env-note" style="font-size:0.68rem;color:var(--text-muted);margin-top:5px;">Coverage = estimated RSRP · Outdoor</div>
-      </div>
 
       <!-- OFF-SCREEN PINNED TOWER REMINDER (SHOWN ONLY WHEN SELECTED TOWER IS PANNED OFF SCREEN) -->
       <div id="offscreen-pin-pill" class="offscreen-pin-pill">
@@ -761,6 +800,9 @@
         </button>
         <button id="btn-close-offscreen-pin" class="offscreen-pin-close" title="Close tower stats">✕</button>
       </div>
+
+      <!-- CURRENT EST. SIGNAL (from Directional Radar, above tower count) -->
+      <div id="map-signal-pill" class="map-signal-pill">📶 Est. signal: — dBm</div>
 
       <!-- VIEWPORT COVERAGE / LOADING STATUS -->
       <div id="map-status-pill" class="map-status-pill">
@@ -779,15 +821,24 @@
     // State - Default to Georgetown Township, MI until GPS fix arrives
     let userPos = { lat: 42.8778, lon: -85.8300, accuracy: 0 };
     let selectedCarrier = 'AT&T';
-    let selectedEnv = localStorage.getItem('cellradar-env') || 'outdoor';
-    if (!['outdoor', 'indoor', 'deep'].includes(selectedEnv)) selectedEnv = 'outdoor';
+    // Signal environment is AUTO-DETECTED (Andrew, Dec 14 2026) — no manual
+    // Outdoor/Indoor/Deep Indoor control. Heuristic, honestly labeled:
+    // GPS accuracy + speed/movement + stationary time + OSM building
+    // footprint (inside / near) when the server can fetch it.
+    let detectedEnv = 'outdoor';
+    let envReason = 'waiting for GPS';
+    let envCandidate = null;      // hysteresis: candidate awaiting confirmation
+    let envCandidateSince = 0;
+    let envFixCount = 0;
+    let lastFix = null;           // {lat, lon, ts, accuracy, speed}
+    let stationarySince = null;
+    let buildingState = null;     // {inside: bool|null, near_m: number|null, status}
+    let lastBuildingFetch = { ts: 0, lat: null, lon: null };
     let coverageEnabled = true;
     let coverageLayer = null;
     let radarTowers = [];
     let mapTowers = [];
     let nearestTower = null;
-    let wakeLock = null;
-    let wakeLockEnabled = true;
     let map, userMarker, towerMarkersGroup, towerRingsGroup, selectedTowerRing, bearingLine;
     let mapInitializedView = false;
 
@@ -828,24 +879,8 @@
         .replace(/'/g, '&#39;');
     }
 
-    // Wake Lock
-    async function requestWakeLock() {
-      if ('wakeLock' in navigator) {
-        try { wakeLock = await navigator.wakeLock.request('screen'); updateWakeUI(true); }
-        catch (e) { updateWakeUI(false); }
-      }
-    }
-    function releaseWakeLock() { if (wakeLock) { wakeLock.release(); wakeLock = null; } updateWakeUI(false); }
-    function updateWakeUI(active) {
-      const btn = document.getElementById('wake-toggle');
-      const text = document.getElementById('wake-text');
-      if (active) { btn.classList.add('wake-active'); text.innerText = 'WAKE ON'; }
-      else { btn.classList.remove('wake-active'); text.innerText = 'WAKE OFF'; }
-    }
-    document.getElementById('wake-toggle').addEventListener('click', () => {
-      wakeLockEnabled = !wakeLockEnabled;
-      if (wakeLockEnabled) requestWakeLock(); else releaseWakeLock();
-    });
+    // No Wake control here (Andrew, Dec 14 2026): the Service Launcher
+    // hub's wake toggle is the one that applies.
 
     // Calibration Buttons
     document.getElementById('btn-flip-180').addEventListener('click', () => {
@@ -899,7 +934,24 @@
       window.addEventListener('deviceorientation', handleOrientation, true);
     }
 
-    async function requestCompassAccess(fromGesture = false) {
+    // Compass blocked help: a web page cannot deep-link iOS Settings, so
+    // tapping the banner (1) retries the real permission prompt from that
+    // tap, and (2) if still blocked, opens exact-step instructions.
+    function showCompassBlockedBanner() {
+      const compassBtn = document.getElementById('btn-enable-compass');
+      if (compassBtn) {
+        compassBtn.style.display = 'inline-flex';
+        compassBtn.innerText = '⚠️ COMPASS BLOCKED — TAP FOR FIX';
+      }
+    }
+    function openCompassHelp() {
+      document.getElementById('compass-modal-backdrop').classList.add('open');
+    }
+    function closeCompassHelp() {
+      document.getElementById('compass-modal-backdrop').classList.remove('open');
+    }
+
+    async function requestCompassAccess(fromGesture = false, showHelpOnBlock = false) {
       const compassBtn = document.getElementById('btn-enable-compass');
       if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
         try {
@@ -907,19 +959,22 @@
           if (resp === 'granted') {
             attachOrientationListeners();
             if (compassBtn) compassBtn.style.display = 'none';
+            closeCompassHelp();
+            // Granted but no live heading shortly after = still blocked in
+            // practice; bring the banner back rather than pretending.
+            setTimeout(() => { if (!compassLiveDataSeen) showCompassBlockedBanner(); }, 4000);
             return true;
           }
-          if (compassBtn && fromGesture) {
-            compassBtn.style.display = 'inline-flex';
-            compassBtn.innerText = '⚠️ COMPASS BLOCKED — ALLOW MOTION IN SAFARI SETTINGS';
+          if (fromGesture) {
+            showCompassBlockedBanner();
+            if (showHelpOnBlock) openCompassHelp();
           }
           return false;
         } catch (e) {
           // On iOS Safari, calling requestPermission() on page load before user gesture throws NotAllowedError.
           // Keep fallback banner visible and arm first-interaction auto-activation.
-          if (compassBtn && !orientationAttached) {
-            compassBtn.style.display = 'inline-flex';
-          }
+          if (!orientationAttached) showCompassBlockedBanner();
+          if (fromGesture && showHelpOnBlock) openCompassHelp();
           return false;
         }
       } else {
@@ -938,10 +993,19 @@
 
         if (compassBtn) {
           compassBtn.style.display = 'inline-flex';
-          compassBtn.addEventListener('click', () => requestCompassAccess(true));
+          // Banner tap = retry the permission prompt from this gesture;
+          // still blocked -> exact-step instructions modal.
+          compassBtn.addEventListener('click', () => requestCompassAccess(true, true));
         }
+        document.getElementById('btn-compass-modal-close').addEventListener('click', closeCompassHelp);
+        document.getElementById('btn-compass-modal-retry').addEventListener('click', () => requestCompassAccess(true, true));
+        document.getElementById('compass-modal-backdrop').addEventListener('click', (e) => {
+          if (e.target === e.currentTarget) closeCompassHelp();
+        });
         // Automatically activate on the user's very first interaction anywhere on the page
-        const onFirstInteraction = async () => {
+        const onFirstInteraction = async (ev) => {
+          // The banner/modal have their own tap handling (with help modal).
+          if (ev.target && ev.target.closest && ev.target.closest('#btn-enable-compass, #compass-modal-backdrop')) return;
           const ok = await requestCompassAccess(true);
           if (ok || orientationAttached) {
             window.removeEventListener('click', onFirstInteraction, true);
@@ -1051,6 +1115,115 @@
       requestAnimationFrame(runAnimationLoop);
     }
 
+    // ---- Auto signal-environment inference (heuristic, not a sensor) ----
+    // Score >0 leans indoor. Building footprint is the strongest signal;
+    // GPS accuracy is next; movement outdoors argues against indoor.
+    // Near a building alone does NOT flip it — good GPS + movement while
+    // next to a building still reads Outdoor.
+    function inferSignalEnv(inp) {
+      let score = 0;
+      const reasons = [];
+      const acc = (typeof inp.accuracy === 'number' && inp.accuracy > 0) ? inp.accuracy : null;
+      if (inp.buildingInside === true) { score += 3; reasons.push('inside building footprint'); }
+      else if (typeof inp.buildingNearM === 'number') {
+        if (inp.buildingNearM <= 10) { score += 1; reasons.push('right next to a building'); }
+        else if (inp.buildingNearM > 40) { score -= 1; reasons.push('no building nearby'); }
+      }
+      if (acc !== null) {
+        if (acc <= 8) { score -= 2; reasons.push(`GPS ±${Math.round(acc)}m`); }
+        else if (acc <= 15) { score -= 1; reasons.push(`GPS ±${Math.round(acc)}m`); }
+        else if (acc <= 25) { score += 1; reasons.push(`GPS degraded ±${Math.round(acc)}m`); }
+        else if (acc <= 45) { score += 2; reasons.push(`GPS poor ±${Math.round(acc)}m`); }
+        else { score += 3; reasons.push(`GPS very poor ±${Math.round(acc)}m`); }
+      }
+      const speed = (typeof inp.speed === 'number' && inp.speed >= 0) ? inp.speed : null;
+      if (speed !== null) {
+        if (speed >= 2.5) { score -= 2; reasons.push('moving fast'); }
+        else if (speed >= 1.2) { score -= 1; reasons.push('walking pace'); }
+        else if (speed < 0.3 && acc !== null && acc > 18) { score += 1; reasons.push('stationary, weak GPS'); }
+      }
+      if (inp.stationarySec >= 90 && acc !== null && acc > 20) {
+        score += 1; reasons.push('stationary a while, weak GPS');
+      }
+      const env = score >= 5 ? 'deep' : (score >= 2 ? 'indoor' : 'outdoor');
+      return { env, score, reasons };
+    }
+
+    const ENV_CHIP = {
+      outdoor: '🌤️ AUTO: OUTDOOR',
+      indoor: '🏠 AUTO: INDOOR',
+      deep: '🏢 AUTO: DEEP INDOOR'
+    };
+
+    function updateEnvChip() {
+      const chip = document.getElementById('env-chip');
+      if (!chip) return;
+      chip.innerText = ENV_CHIP[detectedEnv] || ENV_CHIP.outdoor;
+      chip.title = `Auto-detected signal environment (heuristic): ${envReason}. ` +
+        'From GPS accuracy, movement, and building footprint when available.';
+    }
+
+    // Apply a fresh inference with hysteresis so the estimate doesn't flap
+    // between environments on noisy GPS: a change must hold ~8s (the very
+    // first fix applies immediately).
+    function applyEnvInference(result) {
+      envReason = result.reasons.join(', ') || 'no GPS yet';
+      if (result.env === detectedEnv) {
+        envCandidate = null;
+        updateEnvChip();
+        return;
+      }
+      const now = Date.now();
+      if (envFixCount <= 1) {
+        detectedEnv = result.env;
+        envCandidate = null;
+        updateEnvChip();
+        loadTowers();
+        if (map) loadTowersForCurrentView();
+        return;
+      }
+      if (envCandidate !== result.env) {
+        envCandidate = result.env;
+        envCandidateSince = now;
+        updateEnvChip();
+        return;
+      }
+      if (now - envCandidateSince >= 8000) {
+        detectedEnv = result.env;
+        envCandidate = null;
+        updateEnvChip();
+        loadTowers();
+        if (map) loadTowersForCurrentView();
+      }
+    }
+
+    // Building footprint lookup (server-side OSM, cached there). Throttled:
+    // only when moved >30m or 60s passed. Failure = unknown, heuristic
+    // falls back to GPS/movement alone.
+    function maybeFetchBuilding() {
+      const now = Date.now();
+      const moved = (lastBuildingFetch.lat === null)
+        ? Infinity
+        : haversineMeters(lastBuildingFetch.lat, lastBuildingFetch.lon, userPos.lat, userPos.lon);
+      if (moved < 30 && now - lastBuildingFetch.ts < 60000) return;
+      lastBuildingFetch = { ts: now, lat: userPos.lat, lon: userPos.lon };
+      fetch(`/api/building?lat=${userPos.lat}&lon=${userPos.lon}`)
+        .then(r => r.json())
+        .then(d => {
+          buildingState = d;
+          if (lastFix) {
+            applyEnvInference(inferSignalEnv({
+              accuracy: lastFix.accuracy,
+              speed: lastFix.speed,
+              stationarySec: stationarySince ? (Date.now() - stationarySince) / 1000 : 0,
+              buildingInside: d.inside,
+              buildingNearM: d.near_m
+            }));
+          }
+        })
+        .catch(() => { buildingState = null; });
+    }
+
     // Geolocation (updates userMarker & radar towers without wiping panned map towers)
     let lastGeoLoadTs = 0;
     function startGeolocation() {
@@ -1060,6 +1233,32 @@
           userPos.lat = pos.coords.latitude;
           userPos.lon = pos.coords.longitude;
           userPos.accuracy = pos.coords.accuracy;
+
+          // Auto signal-env: speed from the fix, else derived from movement
+          // between fixes; stationary time tracked for the heuristic.
+          const fixTs = pos.timestamp || Date.now();
+          let speed = (typeof pos.coords.speed === 'number' && pos.coords.speed >= 0)
+            ? pos.coords.speed : null;
+          if (speed === null && lastFix && fixTs > lastFix.ts) {
+            const movedM = haversineMeters(lastFix.lat, lastFix.lon, userPos.lat, userPos.lon);
+            speed = movedM / ((fixTs - lastFix.ts) / 1000);
+          }
+          if (speed !== null && speed < 0.3) {
+            if (!stationarySince) stationarySince = fixTs;
+          } else if (speed !== null && speed >= 0.8) {
+            stationarySince = null;
+          }
+          lastFix = { lat: userPos.lat, lon: userPos.lon, ts: fixTs, accuracy: userPos.accuracy, speed };
+          envFixCount++;
+          applyEnvInference(inferSignalEnv({
+            accuracy: userPos.accuracy,
+            speed,
+            stationarySec: stationarySince ? (fixTs - stationarySince) / 1000 : 0,
+            buildingInside: buildingState ? buildingState.inside : null,
+            buildingNearM: buildingState ? buildingState.near_m : null
+          }));
+          maybeFetchBuilding();
+
           if (userMarker) {
             userMarker.setLatLng([userPos.lat, userPos.lon]);
             updateMapUserArrowHeading(currentDialHeading);
@@ -1105,6 +1304,12 @@
       document.getElementById('sig-label').innerText = t.env_label || 'Est. Signal Strength';
       document.getElementById('sig-dbm').innerText = `${t.rsrp_dbm} dBm`;
       document.getElementById('sig-quality').innerText = t.quality;
+
+      // Same estimate mirrored above the tower count on the tactical map
+      const mapSig = document.getElementById('map-signal-pill');
+      if (mapSig) {
+        mapSig.innerText = `📶 Est. ${t.rsrp_dbm} dBm · ${t.quality} · auto-${(ENV_DISPLAY[detectedEnv] || 'Outdoor').toLowerCase()}`;
+      }
 
       const roamEl = document.getElementById('target-roaming');
       if (t.roaming) {
@@ -1322,7 +1527,7 @@
         ].join(',');
         const enc = encodeURIComponent(selectedCarrier);
 
-        const url = `/api/towers?bbox=${encodeURIComponent(bbox)}&zoom=${zoom}&lat=${userPos.lat}&lon=${userPos.lon}&carrier=${enc}&env=${selectedEnv}`;
+        const url = `/api/towers?bbox=${encodeURIComponent(bbox)}&zoom=${zoom}&lat=${userPos.lat}&lon=${userPos.lon}&carrier=${enc}&env=${detectedEnv}`;
         const res = await fetch(url, { signal: mapAbortController.signal });
         const data = await res.json();
         mapTowers = data.towers || [];
@@ -1341,7 +1546,7 @@
     async function loadTowers() {
       try {
         const enc = encodeURIComponent(selectedCarrier);
-        const res = await fetch(`/api/towers?lat=${userPos.lat}&lon=${userPos.lon}&carrier=${enc}&radius=35&env=${selectedEnv}`);
+        const res = await fetch(`/api/towers?lat=${userPos.lat}&lon=${userPos.lon}&carrier=${enc}&radius=35&env=${detectedEnv}`);
         const data = await res.json();
         radarTowers = data.towers || [];
 
@@ -1386,11 +1591,16 @@
     }
 
     // Legend tier colors: green >-75, yellow -75..-90, orange -90..-105, red <-105
+    // (hex in the compact legend: #10b981 / #eab308 / #f97316 / #ef4444)
     const RSRP_COLOR_STOPS = [
       [-48, [16, 185, 129]], [-75, [16, 185, 129]], [-90, [234, 179, 8]],
       [-105, [249, 115, 22]], [-125, [239, 68, 68]]
     ];
-    function rsrpColorCss(rsrp, alphaScale) {
+    // Normalized intensity (Andrew, Dec 14 2026): alpha is FLAT across the
+    // green/yellow/orange tiers so vibrancy is consistent everywhere and
+    // the map stays readable; only the red fringe (<-108) fades out.
+    const HEATMAP_ALPHA = 0.32;
+    function rsrpColorRgba(rsrp) {
       let c = RSRP_COLOR_STOPS[RSRP_COLOR_STOPS.length - 1][1];
       for (let i = 0; i < RSRP_COLOR_STOPS.length - 1; i++) {
         const [r0, c0] = RSRP_COLOR_STOPS[i];
@@ -1401,8 +1611,8 @@
           break;
         }
       }
-      const a = Math.max(0, Math.min(1, (rsrp + 125) / 77)) * alphaScale;
-      return `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
+      const fade = Math.max(0, Math.min(1, (rsrp + 125) / 17)); // 1 at >=-108, 0 at -125
+      return [c[0], c[1], c[2], Math.round(255 * HEATMAP_ALPHA * fade)];
     }
 
     const CoverageLayer = L.Layer.extend({
@@ -1435,31 +1645,50 @@
         const ctx = this._canvas.getContext('2d');
         ctx.clearRect(0, 0, this._canvas.width, this._canvas.height);
         if (!coverageEnabled || !mapTowers || mapTowers.length === 0) return;
+        // Best-server sampling (Dec 14 2026): each sampled cell is colored
+        // by the STRONGEST tower's estimated RSRP there, at one flat alpha.
+        // Overlapping towers can no longer stack into opaque blobs, and
+        // red/green mean the same thing everywhere on the map.
         const bounds = m.getBounds().pad(0.35);
-        let drawn = 0;
+        const towers = [];
         for (const t of mapTowers) {
-          if (drawn >= 150) break;
+          if (towers.length >= 150) break;
           if (!bounds.contains([t.lat, t.lon])) continue;
-          const dMax = distForRsrpJs(-125, t.band, selectedEnv);
-          const cp = m.latLngToContainerPoint([t.lat, t.lon]);
-          const lonEast = t.lon + dMax / (111320 * Math.max(0.2, Math.cos(t.lat * Math.PI / 180)));
-          const pE = m.latLngToContainerPoint([t.lat, lonEast]);
-          const rPx = Math.abs(pE.x - cp.x);
-          if (rPx < 5 || !isFinite(rPx)) continue;
-          const g = ctx.createRadialGradient(cp.x, cp.y, 0, cp.x, cp.y, rPx);
-          const levels = [-75, -90, -105, -118];
-          g.addColorStop(0, rsrpColorCss(estimateRsrpJs(20, t.band, selectedEnv), 0.55));
-          for (const lv of levels) {
-            const frac = Math.min(1, distForRsrpJs(lv, t.band, selectedEnv) / dMax);
-            g.addColorStop(frac, rsrpColorCss(lv, 0.55));
-          }
-          g.addColorStop(1, 'rgba(239,68,68,0)');
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(cp.x, cp.y, rPx, 0, Math.PI * 2);
-          ctx.fill();
-          drawn++;
+          towers.push({
+            lat: t.lat, lon: t.lon, band: t.band,
+            rangeM: distForRsrpJs(-125, t.band, detectedEnv)
+          });
         }
+        if (towers.length === 0) return;
+        const W = this._canvas.width, H = this._canvas.height;
+        const cell = Math.max(5, Math.ceil(Math.max(W, H) / 220));
+        const sw = Math.ceil(W / cell), sh = Math.ceil(H / cell);
+        if (!this._sample) this._sample = document.createElement('canvas');
+        this._sample.width = sw; this._sample.height = sh;
+        const sctx = this._sample.getContext('2d');
+        const img = sctx.createImageData(sw, sh);
+        const data = img.data;
+        for (let y = 0; y < sh; y++) {
+          for (let x = 0; x < sw; x++) {
+            const ll = m.containerPointToLatLng([(x + 0.5) * cell, (y + 0.5) * cell]);
+            let best = -Infinity;
+            for (const t of towers) {
+              // Cheap reject before the haversine
+              if (Math.abs(ll.lat - t.lat) * 111320 > t.rangeM) continue;
+              const d = haversineMeters(ll.lat, ll.lng, t.lat, t.lon);
+              if (d > t.rangeM) continue;
+              const rsrp = estimateRsrpJs(d, t.band, detectedEnv);
+              if (rsrp > best) best = rsrp;
+            }
+            if (best <= -125) continue;
+            const [r, g, b, a] = rsrpColorRgba(best);
+            const i = (y * sw + x) * 4;
+            data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = a;
+          }
+        }
+        sctx.putImageData(img, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(this._sample, 0, 0, sw, sh, 0, 0, W, H);
       }
     });
 
@@ -1652,24 +1881,6 @@
       renderMapTowers();
     });
 
-    function updateLegendEnvNote() {
-      const el = document.getElementById('legend-env-note');
-      if (el) el.innerText = `Coverage = estimated RSRP · ${ENV_DISPLAY[selectedEnv] || 'Outdoor'}`;
-    }
-
-    document.querySelectorAll('.env-pill').forEach(pill => {
-      pill.classList.toggle('active', pill.getAttribute('data-env') === selectedEnv);
-      pill.addEventListener('click', (e) => {
-        document.querySelectorAll('.env-pill').forEach(p => p.classList.remove('active'));
-        e.currentTarget.classList.add('active');
-        selectedEnv = e.currentTarget.getAttribute('data-env');
-        localStorage.setItem('cellradar-env', selectedEnv);
-        updateLegendEnvNote();
-        loadTowers();
-        if (map) loadTowersForCurrentView();
-      });
-    });
-
     document.querySelectorAll('.filter-pill').forEach(pill => {
       pill.addEventListener('click', (e) => {
         document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
@@ -1684,10 +1895,9 @@
       initMap();
       setupOrientation();
       startGeolocation();
-      updateLegendEnvNote();
+      updateEnvChip();
       loadTowers();
       loadTowersForCurrentView();
-      requestWakeLock();
       runAnimationLoop();
     });
   </script>

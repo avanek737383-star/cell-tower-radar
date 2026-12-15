@@ -2,7 +2,7 @@
 """
 CellTower Radar & Directional Hunter Web Service
 Standalone service on Alpine NUC with SQLite caching, OpenStreetMap/Overpass bbox fallback,
-zoom-dependent viewport tower sampling, real-time Azimuth/Bearing computation, and Screen Wake Lock API.
+zoom-dependent viewport tower sampling, and real-time Azimuth/Bearing computation.
 Port: 8099 (served via Tailscale HTTPS on port 8447)
 """
 
@@ -33,9 +33,20 @@ CARRIER_COLORS = {
     "Other": "#8b5cf6"       # Violet
 }
 
+def read_version():
+    try:
+        return (BASE_DIR / "VERSION").read_text().strip() or "0.0.0"
+    except OSError:
+        return "0.0.0"
+
+
+VERSION = read_version()
+
 # Environment attenuation model (Dec 2026 overhaul): the path-loss estimator is
 # an outdoor line-of-sight model. Real reception indoors is far weaker, so the
-# UI lets the user pick the environment and the estimate is labeled with it.
+# estimate is labeled with the environment. Since Dec 14, 2026 the UI
+# auto-detects the environment (GPS accuracy/movement + building footprint
+# via /api/building) instead of asking the user to pick it.
 ENV_ATTENUATION_DB = {"outdoor": 0.0, "indoor": 18.0, "deep": 30.0}
 ENV_LABELS = {
     "outdoor": "Est. outdoor signal",
@@ -468,6 +479,111 @@ def fetch_osm_towers_bbox(south, west, north, east):
     return status
 
 
+# ---- Building footprint lookup (auto signal-env, Dec 14 2026) ----
+# Answers "is this point inside an OSM building polygon, and how far is the
+# nearest building edge?" so the UI heuristic can weigh indoor vs outdoor.
+# Best-effort: Overpass busy/unreachable -> inside=null (unknown), and the
+# UI falls back to GPS accuracy/movement alone. Cached ~11 m buckets.
+_building_cache = {}  # (lat4, lon4) -> {"ts": float, "result": dict}
+
+
+def _point_in_polygon(lat, lon, ring):
+    """Ray casting; ring is [(lat, lon), ...]."""
+    inside = False
+    n = len(ring)
+    for i in range(n):
+        lat1, lon1 = ring[i]
+        lat2, lon2 = ring[(i + 1) % n]
+        if (lon1 > lon) != (lon2 > lon):
+            lat_at = lat1 + (lon - lon1) * (lat2 - lat1) / (lon2 - lon1)
+            if lat < lat_at:
+                inside = not inside
+    return inside
+
+
+def _dist_to_ring_m(lat, lon, ring):
+    """Min distance (m) from point to polygon edges, local flat projection."""
+    kx = 111320.0 * max(0.2, math.cos(math.radians(lat)))
+    ky = 110540.0
+    px, py = lon * kx, lat * ky
+    best = float("inf")
+    n = len(ring)
+    for i in range(n):
+        ax, ay = ring[i][1] * kx, ring[i][0] * ky
+        bx, by = ring[(i + 1) % n][1] * kx, ring[(i + 1) % n][0] * ky
+        dx, dy = bx - ax, by - ay
+        seg2 = dx * dx + dy * dy
+        t = 0.0 if seg2 == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / seg2))
+        best = min(best, math.hypot(px - (ax + t * dx), py - (ay + t * dy)))
+    return best
+
+
+def building_lookup(lat, lon):
+    """{inside: bool|None, near_m: float|None, status: str}"""
+    key = (round(lat, 4), round(lon, 4))
+    now = time.time()
+    with _osm_lock:
+        cached = _building_cache.get(key)
+        if cached and (now - cached["ts"]) < 600:
+            return cached["result"]
+        if now < _osm_global_backoff_until:
+            return {"inside": None, "near_m": None, "status": "backoff"}
+
+    query = (
+        f"[out:json][timeout:6];"
+        f"way[\"building\"](around:70,{lat:.6f},{lon:.6f});"
+        f"out geom;"
+    )
+    payload = urllib.parse.urlencode({"data": query}).encode("utf-8")
+    elements = None
+    deadline = time.time() + 8.0
+    for mirror in OVERPASS_MIRRORS:
+        remaining = deadline - time.time()
+        if remaining <= 1.0:
+            break
+        try:
+            req = urllib.request.Request(
+                mirror,
+                data=payload,
+                headers={"User-Agent": f"CellRadarNUC/{VERSION}", "Accept": "application/json"},
+            )
+            with urllib.request.urlopen(req, timeout=min(6.0, remaining)) as resp:
+                elements = json.loads(resp.read().decode("utf-8")).get("elements", [])
+                break
+        except Exception as e:
+            print(f"[!] Overpass building error on {mirror}: {e}")
+
+    if elements is None:
+        result = {"inside": None, "near_m": None, "status": "unavailable"}
+        with _osm_lock:
+            # Short negative cache so a busy Overpass isn't hammered per fix
+            _building_cache[key] = {"ts": now - 480, "result": result}
+        return result
+
+    inside = False
+    near_m = None
+    for el in elements:
+        geom = el.get("geometry") or []
+        ring = [(g["lat"], g["lon"]) for g in geom if "lat" in g and "lon" in g]
+        if len(ring) < 3:
+            continue
+        if _point_in_polygon(lat, lon, ring):
+            inside = True
+            near_m = 0.0
+            break
+        d = _dist_to_ring_m(lat, lon, ring)
+        if near_m is None or d < near_m:
+            near_m = d
+    result = {
+        "inside": inside,
+        "near_m": round(near_m, 1) if near_m is not None else None,
+        "status": "ok" if elements else "empty",
+    }
+    with _osm_lock:
+        _building_cache[key] = {"ts": now, "result": result}
+    return result
+
+
 def zoom_limit_for(zoom):
     if zoom <= 5:
         return 30
@@ -661,6 +777,29 @@ class TowerRequestHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(json.dumps(res_payload).encode("utf-8"))
+            return
+
+        if path == "/api/building":
+            qs = urllib.parse.parse_qs(parsed.query)
+            try:
+                b_lat = float(qs.get("lat", [42.8778])[0])
+                b_lon = float(qs.get("lon", [-85.8300])[0])
+            except ValueError:
+                b_lat, b_lon = 42.8778, -85.8300
+            result = building_lookup(b_lat, b_lon)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"status": "ok", **result}).encode("utf-8"))
+            return
+
+        if path == "/version.json":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(
+                json.dumps({"name": "cell-tower-radar", "version": VERSION}).encode("utf-8")
+            )
             return
 
         if path == "/api/towers":
@@ -926,6 +1065,7 @@ class TowerRequestHandler(BaseHTTPRequestHandler):
                     {
                         "status": "running",
                         "service": "CellTower Radar Hunter",
+                        "version": VERSION,
                         "port": PORT,
                         "cached_towers": db_count,
                         "opencellid_cells": cells_count,
