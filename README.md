@@ -9,10 +9,27 @@ honest estimates (log-distance path loss), labeled with provenance.
 - Serve: `python3 server.py` → 127.0.0.1:8099, Tailscale Serve HTTPS :8447.
   OpenRC service `cell-tower-radar` (supervise-daemon).
 - Version: see `VERSION` / `static/version.json` / `/api/health`
-  (v1.1.2, Dec 15, 2026).
+  (v1.2.0, Dec 15, 2026).
 - Tests: `python3 test_cellradar.py` (static checks + geometry units).
 - Secrets/data stay out of git: `.opencellid-token`, `cell_towers.db`,
   `opencellid-data/`, logs (see `.gitignore`).
+
+## v1.2.0 — Dec 15, 2026 (compass auto-ask + header on Awake/X line)
+
+- Andrew: location asks automatically, why not compass — and drop the
+  big "TAP TO ENABLE COMPASS" banner. Answer: Apple only honors
+  `DeviceOrientationEvent.requestPermission()` from a user gesture;
+  calling it on page load is rejected without ever prompting (unlike
+  geolocation). Closest honest equivalent shipped: listeners attach on
+  load (already-granted = headings flow, no banner), no banner in the
+  normal state, and the **first tap anywhere** on the page asks
+  automatically. Banner now only appears if actually blocked or
+  granted-but-no-heading, with the same help modal / open-directly path.
+- Header consolidated onto the launcher Awake/X line: embedded title
+  row is 52px at `safe-area + 10px`, left side, width-capped clear of
+  the pill. Location badge (HUDSONVILLE) and RELOAD button removed
+  (reverse-geocode badge fetch removed with it), so carrier pills,
+  view switcher, and legend all move up a row.
 
 ## v1.1.2 — Dec 15, 2026 (header + legend design)
 

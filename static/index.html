@@ -51,10 +51,12 @@
 
     /* HEADER */
     /* Inside the Service Launcher viewer the floating Awake/X row sits
-       below the safe-area inset at top-right; pad the header below it so
-       the brand badge, RELOAD, and carrier pills are never overshadowed
-       (Andrew's Dec 15 2026 screenshot; same fix as the other services). */
-    html.embedded #header { padding-top: calc(env(safe-area-inset-top) + 76px); }
+       below the safe-area inset at top-right (top: safe-area + 10px,
+       52px tall). The CellRadar title shares that same line on the left
+       (Andrew, Dec 15 2026): no location badge, no RELOAD button, so the
+       carrier pills and everything below move up a full row. */
+    html.embedded #header { padding-top: calc(env(safe-area-inset-top) + 10px); }
+    html.embedded .header-primary { min-height: 52px; max-width: calc(100% - 218px); }
     #header {
       background: var(--card);
       backdrop-filter: blur(14px);
@@ -71,13 +73,15 @@
     .header-primary {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-start;
       gap: 6px;
+      min-height: 32px;
     }
 
     .brand-title {
       font-weight: 800;
-      font-size: 1.15rem;
+      font-size: 1.08rem;
+      white-space: nowrap;
       color: #ffffff;
       display: flex;
       align-items: center;
@@ -85,34 +89,7 @@
       min-width: 0;
     }
 
-    .brand-badge {
-      background: rgba(14, 165, 233, 0.18);
-      color: var(--att);
-      border: 1px solid var(--att);
-      border-radius: 4px;
-      font-size: 0.65rem;
-      font-weight: 800;
-      padding: 2px 6px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 120px;
-    }
 
-    .hud-btn {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      color: var(--text);
-      padding: 6px 12px;
-      border-radius: 20px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      cursor: pointer;
-      white-space: nowrap;
-    }
 
     /* FILTER BAR (carrier options centered, Andrew Dec 14 2026) */
     .filter-bar {
@@ -629,7 +606,6 @@
         --tmobile: #db2777;
       }
       .brand-title { color: var(--text); }
-      .hud-btn { background: rgba(17, 24, 39, 0.06); border-color: rgba(17, 24, 39, 0.22); }
       .filter-pill { background: rgba(17, 24, 39, 0.05); border-color: rgba(17, 24, 39, 0.18); }
       .filter-pill.att.active { color: #ffffff; }
       .env-chip { color: #b45309; }
@@ -652,7 +628,6 @@
       .tower-overlay-notes { border-top-color: rgba(17, 24, 39, 0.14); }
       .marker-cluster-small div, .marker-cluster-medium div, .marker-cluster-large div { background-color: rgba(255, 255, 255, 0.92) !important; color: #111827 !important; }
       .telemetry-card { box-shadow: 0 6px 20px rgba(17,24,39,0.15); }
-      #btn-force-reload { color: #dc2626 !important; background: rgba(220,38,38,0.10) !important; border-color: #dc2626 !important; }
       #telem-bearing, #telem-compass { color: var(--text) !important; }
     }
   </style>
@@ -662,14 +637,7 @@
   <!-- HEADER -->
   <header id="header">
     <div class="header-primary">
-      <div class="brand-title">
-        <span>📡 CellRadar</span>
-        <span class="brand-badge">AT&T 5G FIRST</span>
-      </div>
-      <button id="btn-force-reload" class="hud-btn" title="Clear Cache & Hard Reload Page" style="background:rgba(239,68,68,0.15);border-color:#ef4444;color:#fca5a5;">
-        <span>🔄</span>
-        <span>RELOAD</span>
-      </button>
+      <div class="brand-title"><span>📡 CellRadar</span></div>
     </div>
 
     <!-- CARRIER FILTER PILLS -->
@@ -721,9 +689,9 @@
     <!-- RADAR VIEW -->
     <section id="radar-view">
 
-      <!-- COMPASS PERMISSION FALLBACK BANNER (ONLY SHOWN IF iOS SAFARI REQUIRES TAP) -->
+      <!-- COMPASS STATUS BANNER (only if blocked / granted but no heading; the normal iOS tap-to-enable state shows no banner — first tap anywhere asks) -->
       <button id="btn-enable-compass" type="button" style="display:none;background:linear-gradient(135deg,#0284c7,#0ea5e9);border:1px solid #7dd3fc;color:#fff;padding:7px 14px;border-radius:999px;font-size:0.74rem;font-weight:800;letter-spacing:0.3px;cursor:pointer;box-shadow:0 4px 16px rgba(14,165,233,0.4);">
-        🧭 TAP TO ENABLE COMPASS
+        🧭 COMPASS
       </button>
 
       <!-- COMPASS CALIBRATION STRIP -->
@@ -918,27 +886,6 @@
       document.getElementById('calib-offset-label').innerText = `TRIM: ${compassTrim > 180 ? compassTrim - 360 : compassTrim}°`;
     }
 
-    // Hard Reload / Cache Clear Button
-    function forceClearCacheAndReload() {
-      const btn = document.getElementById('btn-force-reload');
-      if (btn) {
-        btn.style.background = 'rgba(234,179,8,0.25)';
-        btn.style.borderColor = '#eab308';
-        btn.innerHTML = '<span>⏳</span> <span>RELOADING...</span>';
-      }
-      try {
-        if ('caches' in window) caches.keys().then(names => names.forEach(name => caches.delete(name)));
-        localStorage.clear();
-        sessionStorage.clear();
-      } catch (e) {}
-      setTimeout(() => {
-        const url = new URL(window.location.href);
-        url.searchParams.set('nocache', Date.now().toString());
-        window.location.href = url.toString();
-      }, 250);
-    }
-    const reloadBtn = document.getElementById('btn-force-reload');
-    if (reloadBtn) reloadBtn.addEventListener('click', forceClearCacheAndReload);
 
     // Item 1: Enable Live Compass by Default on Load
     function attachOrientationListeners() {
@@ -1030,9 +977,17 @@
 
     function setupOrientation() {
       const compassBtn = document.getElementById('btn-enable-compass');
+      // Listen right away: if access was already granted (or this browser
+      // doesn't gate sensors), headings flow with no prompt and no banner.
+      attachOrientationListeners();
       if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        // iOS: wait for a tap. Banner first, honest wording.
-        showCompassBanner('🧭 TAP TO ENABLE COMPASS');
+        // iOS difference vs location (Andrew asked Dec 15 2026): geolocation
+        // may prompt on page load, but Apple only honors the motion-sensor
+        // request from a user gesture — calling it on load is rejected
+        // without ever showing a prompt. Closest honest equivalent: no
+        // banner at all, and the FIRST tap anywhere on the page asks
+        // automatically (handler below). The banner only appears if that
+        // request is actually blocked or granted with no heading.
         if (compassBtn) {
           compassBtn.addEventListener('click', () => {
             if (compassGrantedNoData) openCompassHelp();
@@ -1048,6 +1003,7 @@
         // touchend+pointerup+click triple-fired one tap into three
         // concurrent permission requests).
         const onFirstInteraction = async (ev) => {
+          if (compassLiveDataSeen) { window.removeEventListener('click', onFirstInteraction, true); return; }
           if (ev.target && ev.target.closest && ev.target.closest('#btn-enable-compass, #compass-modal-backdrop')) return;
           const ok = await requestCompassAccess(false);
           if (ok) window.removeEventListener('click', onFirstInteraction, true);
@@ -1311,15 +1267,6 @@
           const now = Date.now();
           if (now - lastGeoLoadTs > 4000) {
             lastGeoLoadTs = now;
-            fetch(`/api/reverse-geocode?lat=${userPos.lat}&lon=${userPos.lon}`)
-              .then(r => r.json())
-              .then(d => {
-                if (d.city) {
-                  document.querySelector('.brand-badge').innerText = `📍 ${d.city.toUpperCase()}`;
-                }
-              })
-              .catch(() => {});
-
             loadTowers();
           }
         },

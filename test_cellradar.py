@@ -38,7 +38,7 @@ for needle in ('id="compass-modal-backdrop"', "openCompassHelp",
 
 # v1.1.1: gesture-only permission request, honest states, direct fallback
 for needle in ("compassRequestInFlight", "compassGrantedNoData",
-               "TAP TO ENABLE COMPASS", "COMPASS GRANTED, NO HEADING",
+               "COMPASS GRANTED, NO HEADING",
                'id="btn-compass-open-direct"', "Open CellRadar directly",
                'id="compass-modal-context"', "compassLastOutcome",
                "window.top !== window.self"):
@@ -54,7 +54,7 @@ check("requestPermission called in exactly one place (gesture handler path)",
 # legend + env chip one line, no RSRP text, no AUTO: prefix, OR/IN/DIN
 for needle in ("document.documentElement.classList.add('embedded')",
                "html.embedded #header",
-               "calc(env(safe-area-inset-top) + 76px)",
+               "calc(env(safe-area-inset-top) + 10px)",
                "flex-wrap: nowrap",
                "OR = Outdoor", "DIN = Deep Indoor", "ENV_NAME"):
     check(f"design v1.1.2: {needle}", needle in html)
@@ -104,6 +104,18 @@ d = mod._dist_to_ring_m(42.0015, -84.9995, square)
 check(f"distance to edge ~55m (got {d:.0f})", 40 < d < 75)
 check("server VERSION matches file", mod.VERSION == version)
 check("env attenuation intact", mod.ENV_ATTENUATION_DB == {"outdoor": 0.0, "indoor": 18.0, "deep": 30.0})
+
+# v1.2.0 (Andrew, Dec 15 2026): title shares Awake/X line, location badge
+# + RELOAD removed, no tap-to-enable banner (first tap anywhere asks;
+# iOS rejects motion requestPermission without a gesture, unlike location)
+for gone in ("brand-badge", "btn-force-reload", ">RELOAD</span>", "TAP TO ENABLE COMPASS",
+             "forceClearCacheAndReload", "/api/reverse-geocode?lat="):
+    check(f"v1.2.0 removed: {gone}", gone not in html)
+for needle in ("html.embedded .header-primary", "min-height: 52px",
+               "max-width: calc(100% - 218px)",
+               "FIRST tap anywhere", "attachOrientationListeners();\n      if (typeof DeviceOrientationEvent"):
+    check(f"v1.2.0: {needle[:40]}", needle in html)
+check("title before carrier pills", html.index("📡 CellRadar") < html.index('data-carrier="AT&T"'))
 
 print(f"\n{len(fails)} failure(s)")
 sys.exit(1 if fails else 0)
