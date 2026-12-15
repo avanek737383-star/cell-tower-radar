@@ -9,10 +9,22 @@ honest estimates (log-distance path loss), labeled with provenance.
 - Serve: `python3 server.py` → 127.0.0.1:8099, Tailscale Serve HTTPS :8447.
   OpenRC service `cell-tower-radar` (supervise-daemon).
 - Version: see `VERSION` / `static/version.json` / `/api/health`
-  (v1.2.0, Dec 15, 2026).
+  (v1.2.1, Dec 15, 2026).
 - Tests: `python3 test_cellradar.py` (static checks + geometry units).
 - Secrets/data stay out of git: `.opencellid-token`, `cell_towers.db`,
   `opencellid-data/`, logs (see `.gitignore`).
+
+## v1.2.1 — Dec 15, 2026 (legend: tactical map only)
+
+- Andrew: the signal-tier legend only explains the tactical heatmap
+  colors, so why is it on Directional Radar — and the `-75…-90`
+  ellipsis looked like truncated text not using its space.
+- Legend row (tiers + OR/IN/DIN chip) now shows **only on the
+  Tactical Map**; Directional Radar gets that header space back.
+  `switchView` toggles it, hidden by default since radar is the
+  landing view.
+- Ranges use an en dash (`-75–-90`, `-90–-105`) and the row spreads
+  across the full header width instead of clustering in the middle.
 
 ## v1.2.0 — Dec 15, 2026 (compass auto-ask + header on Awake/X line)
 

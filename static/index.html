@@ -126,18 +126,24 @@
     /* COMPACT SIGNAL LEGEND + ENV STATUS CHIP, one line (Andrew,
        Dec 15 2026): bars emoji only (no "RSRP" text), no "AUTO:" prefix,
        environment abbreviated OR / IN / DIN so the chip sits on the same
-       level as the legend instead of wrapping underneath it. */
+       level as the legend instead of wrapping underneath it.
+       Tactical map only (Andrew, Dec 15 2026): the color tiers explain
+       the heatmap, so on Directional Radar the whole row is hidden and
+       the radar gets that space back. Ranges use an en dash — the old
+       ellipsis ranges read like truncated text. */
     .legend-row {
       display: flex;
       align-items: center;
-      justify-content: safe center;
-      gap: 4px 8px;
+      justify-content: space-between;
+      width: 100%;
+      gap: 4px 6px;
       flex-wrap: nowrap;
-      font-size: 0.66rem;
+      font-size: 0.7rem;
       font-weight: 700;
       color: var(--text-muted);
       white-space: nowrap;
     }
+    .legend-row[hidden] { display: none; }
     .legend-item { display: inline-flex; align-items: center; gap: 4px; font-family: ui-monospace, monospace; }
     .legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
     .env-chip {
@@ -151,7 +157,7 @@
     }
 
     @media (max-width: 380px) {
-      .legend-row { gap: 3px 5px; font-size: 0.6rem; }
+      .legend-row { gap: 3px 4px; font-size: 0.62rem; }
       .env-chip { padding: 2px 6px; font-size: 0.6rem; }
     }
 
@@ -654,12 +660,13 @@
       <div id="tab-map" class="view-tab">🗺️ TACTICAL MAP</div>
     </div>
 
-    <!-- COMPACT SIGNAL LEGEND + ENV STATUS, one line (status only, no manual control) -->
-    <div class="legend-row" id="legend-row" title="Coverage = estimated RSRP in dBm (best tower), colors match the heatmap. Environment chip: OR = Outdoor, IN = Indoor, DIN = Deep Indoor (auto-detected)">
+    <!-- COMPACT SIGNAL LEGEND + ENV STATUS, one line, TACTICAL MAP ONLY
+         (hidden on Directional Radar; switchView toggles it) -->
+    <div class="legend-row" id="legend-row" hidden title="Coverage = estimated RSRP in dBm (best tower), colors match the heatmap. Environment chip: OR = Outdoor, IN = Indoor, DIN = Deep Indoor (auto-detected)">
       <span aria-hidden="true">📶</span>
       <span class="legend-item"><span class="legend-dot" style="background:#10b981;"></span>&gt;-75</span>
-      <span class="legend-item"><span class="legend-dot" style="background:#eab308;"></span>-75…-90</span>
-      <span class="legend-item"><span class="legend-dot" style="background:#f97316;"></span>-90…-105</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#eab308;"></span>-75–-90</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#f97316;"></span>-90–-105</span>
       <span class="legend-item"><span class="legend-dot" style="background:#ef4444;"></span>&lt;-105 dBm</span>
       <span class="env-chip" id="env-chip" role="status" aria-label="Signal environment: Outdoor (auto-detected)" title="OR = Outdoor · IN = Indoor · DIN = Deep Indoor — auto-detected from GPS accuracy, movement, and building footprint when available">🌤️ OR</span>
     </div>
@@ -1835,6 +1842,8 @@
       const tabMap = document.getElementById('tab-map');
       const radarView = document.getElementById('radar-view');
       const mapView = document.getElementById('map-view');
+      // Legend explains the heatmap colors: tactical map only.
+      document.getElementById('legend-row').hidden = view !== 'map';
 
       if (view === 'radar') {
         tabRadar.classList.add('active'); tabMap.classList.remove('active');

@@ -117,5 +117,17 @@ for needle in ("html.embedded .header-primary", "min-height: 52px",
     check(f"v1.2.0: {needle[:40]}", needle in html)
 check("title before carrier pills", html.index("📡 CellRadar") < html.index('data-carrier="AT&T"'))
 
+# v1.2.1 (Andrew, Dec 15 2026): legend is tactical-map only (hidden on
+# Directional Radar), ranges use an en dash not an ellipsis (the old
+# "-75\u2026-90" read like truncated text), row spans the full width
+check("legend hidden by default (radar is the default view)",
+      'id="legend-row" hidden' in html)
+check("legend hidden CSS beats flex", ".legend-row[hidden] { display: none; }" in html)
+check("switchView toggles legend for map only",
+      "document.getElementById('legend-row').hidden = view !== 'map';" in html)
+check("legend ranges use en dash", "-75\u2013-90" in html and "-90\u2013-105" in html)
+check("no ellipsis ranges left", "-75\u2026-90" not in html and "-90\u2026-105" not in html)
+check("legend row uses full width", "justify-content: space-between" in html)
+
 print(f"\n{len(fails)} failure(s)")
 sys.exit(1 if fails else 0)
