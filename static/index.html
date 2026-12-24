@@ -436,6 +436,18 @@
     /* MAP VIEW */
     #map-view { position: absolute; inset: 0; display: none; z-index: 5; }
     #map { width: 100%; height: 100%; background: #090d14; }
+    /* Map + heatmap reveal together (Andrew, Dec 24 2026): tiles must not
+       show bare while coverage is still loading. Opaque gate over the map
+       until BOTH base tiles and first heatmap draw are ready. */
+    #map-loading-gate { position:absolute; inset:0; z-index:1000; background:#090d14;
+      display:flex; flex-direction:column; gap:14px; align-items:center; justify-content:center;
+      color:var(--text); font-weight:800; font-size:0.95rem; transition:opacity .35s ease; }
+    #map-loading-gate.done { opacity:0; pointer-events:none; }
+    .map-gate-spinner { width:42px; height:42px; border-radius:50%;
+      border:4px solid rgba(255,255,255,.15); border-top-color:var(--radar-green);
+      animation:map-gate-spin .8s linear infinite; }
+    @keyframes map-gate-spin { to { transform:rotate(360deg); } }
+    #map-gate-detail { color:var(--text-muted); font-size:0.78rem; font-weight:700; }
 
     .map-controls-group {
       position: absolute; bottom: calc(var(--safe-bottom) + 16px); right: 14px;
@@ -815,6 +827,11 @@
     <!-- MAP VIEW -->
     <section id="map-view">
       <div id="map"></div>
+      <div id="map-loading-gate" role="status" aria-live="polite">
+        <div class="map-gate-spinner"></div>
+        <div>Loading map + coverage heatmap…</div>
+        <div id="map-gate-detail">Waiting for tiles and towers…</div>
+      </div>
 
       <!-- OFF-SCREEN PINNED TOWER REMINDER (SHOWN ONLY WHEN SELECTED TOWER IS PANNED OFF SCREEN) -->
       <div id="offscreen-pin-pill" class="offscreen-pin-pill">
@@ -865,6 +882,22 @@
     let nearestTower = null;
     let map, userMarker, towerMarkersGroup, towerRingsGroup, selectedTowerRing, bearingLine;
     let mapInitializedView = false;
+    // Reveal gate: map shows only once tiles AND heatmap are both ready.
+    let mapTilesReady = false, mapHeatmapReady = false, mapGateRevealed = false;
+    function updateMapGate() {
+      const detail = document.getElementById('map-gate-detail');
+      if (detail && !mapGateRevealed) {
+        detail.textContent = !mapTilesReady && !mapHeatmapReady ? 'Waiting for tiles and towers…'
+          : !mapTilesReady ? 'Coverage ready — waiting for map tiles…'
+          : 'Map ready — drawing coverage heatmap…';
+      }
+      if (!mapGateRevealed && mapTilesReady && (mapHeatmapReady || !coverageEnabled)) {
+        mapGateRevealed = true;
+        const gate = document.getElementById('map-loading-gate');
+        if (gate) { gate.classList.add('done'); setTimeout(() => gate.remove(), 450); }
+      }
+    }
+    function markHeatmapReady() { if (map && map.getSize().x === 0) return; mapHeatmapReady = true; updateMapGate(); }
 
     // Persistent anchored tower stats state (Item 2)
     let selectedMapTower = null;
@@ -1575,11 +1608,13 @@
         const data = await res.json();
         mapTowers = data.towers || [];
         renderMapTowers();
+        markHeatmapReady();
         updateMapStatusBadge(data, zoom);
         updateOffscreenPinIndicator();
       } catch (e) {
         if (e.name !== 'AbortError') {
           console.error(e);
+          markHeatmapReady(); // never trap user behind gate on fetch failure
           updateMapStatusBadge(null, map.getZoom());
         }
       }
@@ -1748,6 +1783,9 @@
       if (coverageEnabled) coverageLayer.addTo(map);
 
       darkLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 }).addTo(map);
+      darkLayer.once('load', () => { mapTilesReady = true; updateMapGate(); });
+      // Fallback: a slow tile CDN must not hide a ready heatmap forever.
+      setTimeout(() => { mapTilesReady = true; updateMapGate(); }, 8000);
       L.control.scale({ imperial: true, metric: false, position: 'bottomleft' }).addTo(map);
       satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18 });
       colorLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 });

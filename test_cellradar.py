@@ -151,5 +151,14 @@ check("north stays red when locked",
 check("shaft uses mask so its color can transition",
       "mask-image: linear-gradient(to bottom, #000, transparent)" in html)
 
+# v1.2.3 (Andrew, Dec 24 2026): map + heatmap reveal together
+for needle in ('id="map-loading-gate"', "Loading map + coverage heatmap",
+               "mapTilesReady", "mapHeatmapReady", "updateMapGate",
+               "darkLayer.once('load'", "markHeatmapReady();"):
+    check(f"v1.2.3 gate: {needle[:40]}", needle in html)
+check("gate reveals only when both ready",
+      "mapTilesReady && (mapHeatmapReady || !coverageEnabled)" in html)
+check("gate fallback timeout", "setTimeout(() => { mapTilesReady = true; updateMapGate(); }, 8000)" in html)
+
 print(f"\n{len(fails)} failure(s)")
 sys.exit(1 if fails else 0)

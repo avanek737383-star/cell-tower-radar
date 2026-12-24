@@ -9,10 +9,19 @@ honest estimates (log-distance path loss), labeled with provenance.
 - Serve: `python3 server.py` → 127.0.0.1:8099, Tailscale Serve HTTPS :8447.
   OpenRC service `cell-tower-radar` (supervise-daemon).
 - Version: see `VERSION` / `static/version.json` / `/api/health`
-  (v1.2.2, Dec 15, 2026).
+  (v1.2.3, Dec 24, 2026).
 - Tests: `python3 test_cellradar.py` (static checks + geometry units).
 - Secrets/data stay out of git: `.opencellid-token`, `cell_towers.db`,
   `opencellid-data/`, logs (see `.gitignore`).
+
+## v1.2.3 — Dec 24, 2026 (map + heatmap together)
+
+- Andrew: the tactical map shouldn't load in until the heatmap is
+  also ready. An opaque loading gate now covers the map until BOTH
+  base tiles have loaded and the first coverage heatmap draw (from
+  the viewport tower fetch) is done, then they reveal together.
+  Detail line says which half is still waiting; 8s tile fallback and
+  fetch-failure path never trap the user behind the gate.
 
 ## v1.2.2 — Dec 15, 2026 (locked = green disk)
 
