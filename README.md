@@ -9,10 +9,27 @@ honest estimates (log-distance path loss), labeled with provenance.
 - Serve: `python3 server.py` → 127.0.0.1:8099, Tailscale Serve HTTPS :8447.
   OpenRC service `cell-tower-radar` (supervise-daemon).
 - Version: see `VERSION` / `static/version.json` / `/api/health`
-  (v1.2.3, Dec 24, 2026).
+  (v1.2.4, Dec 24, 2026).
 - Tests: `python3 test_cellradar.py` (static checks + geometry units).
 - Secrets/data stay out of git: `.opencellid-token`, `cell_towers.db`,
   `opencellid-data/`, logs (see `.gitignore`).
+
+## v1.2.4 — Dec 24, 2026 (compass permission clear upfront)
+
+- Andrew: the only way he got Safari's orientation-permission prompt
+  was tapping Reset, and nothing made that clear upfront. Root cause:
+  v1.2.0 removed the banner and hid the ask behind the first tap
+  anywhere, so Reset looked like the secret trigger.
+- Now, when iOS needs orientation permission and no heading is flowing
+  yet, a labeled **Enable compass** card is visible immediately on
+  load: "Allow orientation access so the radar points the right way as
+  you turn your phone," with an **Allow orientation** button — the
+  only control that asks (plus Try again in the help modal). Reset
+  just resets trim again.
+- States stay truthful: granted/heading flowing hides the card;
+  denied or granted-but-no-heading switches it to a plain explanation
+  with **How to fix** (help modal + retry + open-directly fallback);
+  browsers without a permission API (Android/desktop) never see it.
 
 ## v1.2.3 — Dec 24, 2026 (map + heatmap together)
 

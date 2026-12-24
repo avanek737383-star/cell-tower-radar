@@ -33,20 +33,19 @@ check("env hysteresis 8s", ">= 8000" in html)
 # Compass banner -> retry prompt, then instructions modal
 for needle in ('id="compass-modal-backdrop"', "openCompassHelp",
                "requestCompassAccess(true)", "Website Data",
-               "can't open iOS Settings", "COMPASS BLOCKED — TAP FOR FIX"):
+               "can't open iOS Settings", "Compass blocked"):
     check(f"compass: {needle}", needle in html)
 
 # v1.1.1: gesture-only permission request, honest states, direct fallback
 for needle in ("compassRequestInFlight", "compassGrantedNoData",
-               "COMPASS GRANTED, NO HEADING",
+               "Compass granted, no heading",
                'id="btn-compass-open-direct"', "Open CellRadar directly",
                'id="compass-modal-context"', "compassLastOutcome",
                "window.top !== window.self"):
     check(f"compass v1.1.1: {needle}", needle in html)
 check("no on-load permission request", "grantedOnLoad" not in html
       and "requestCompassAccess(false, " not in html)
-check("no triple-fire tap handlers", "'touchend', onFirstInteraction" not in html
-      and "'pointerup', onFirstInteraction" not in html)
+check("no hidden first-tap-anywhere handler (v1.2.4)", "onFirstInteraction" not in html)
 check("requestPermission called in exactly one place (gesture handler path)",
       html.count("await DeviceOrientationEvent.requestPermission()") == 1)
 
@@ -106,14 +105,14 @@ check("server VERSION matches file", mod.VERSION == version)
 check("env attenuation intact", mod.ENV_ATTENUATION_DB == {"outdoor": 0.0, "indoor": 18.0, "deep": 30.0})
 
 # v1.2.0 (Andrew, Dec 15 2026): title shares Awake/X line, location badge
-# + RELOAD removed, no tap-to-enable banner (first tap anywhere asks;
-# iOS rejects motion requestPermission without a gesture, unlike location)
+# + RELOAD removed (its no-banner first-tap-anywhere compass ask was
+# superseded by the visible upfront prompt in v1.2.4 below)
 for gone in ("brand-badge", "btn-force-reload", ">RELOAD</span>", "TAP TO ENABLE COMPASS",
              "forceClearCacheAndReload", "/api/reverse-geocode?lat="):
     check(f"v1.2.0 removed: {gone}", gone not in html)
 for needle in ("html.embedded .header-primary", "min-height: 52px",
                "max-width: calc(100% - 218px)",
-               "FIRST tap anywhere", "attachOrientationListeners();\n      if (typeof DeviceOrientationEvent"):
+               "attachOrientationListeners();\n      if (typeof DeviceOrientationEvent"):
     check(f"v1.2.0: {needle[:40]}", needle in html)
 check("title before carrier pills", html.index("📡 CellRadar") < html.index('data-carrier="AT&T"'))
 
@@ -159,6 +158,30 @@ for needle in ('id="map-loading-gate"', "Loading map + coverage heatmap",
 check("gate reveals only when both ready",
       "mapTilesReady && (mapHeatmapReady || !coverageEnabled)" in html)
 check("gate fallback timeout", "setTimeout(() => { mapTilesReady = true; updateMapGate(); }, 8000)" in html)
+
+# v1.2.4 (Andrew, Dec 24 2026): orientation permission prompt is clear
+# upfront — visible labeled Enable compass card on load when iOS needs
+# permission, only its Allow orientation button asks (Reset never does),
+# denied/no-heading explain + How to fix, no-permission-API browsers
+# never see the card, granted heading hides it
+for needle in ('id="compass-prompt"', 'id="compass-prompt-title"',
+               'id="compass-prompt-detail"', "🧭 Enable compass",
+               "Allow orientation access so the radar points the right way",
+               ">Allow orientation</button>", "showCompassNeededPrompt()",
+               "if (!compassLiveDataSeen) showCompassNeededPrompt();",
+               "compassBlocked", "How to fix", "hideCompassPrompt()",
+               "Orientation access was denied",
+               "Compass granted, no heading"):
+    check(f"v1.2.4 prompt: {needle[:44]}", needle in html)
+check("prompt card before calibration/Reset strip",
+      html.index('id="compass-prompt"') < html.index('id="btn-reset-calib"'))
+check("Reset handler only resets trim (never asks permission)",
+      "requestPermission" not in html.split("btn-reset-calib")[1].split("updateCalibLabel")[0]
+      and "requestCompassAccess" not in html.split("btn-reset-calib")[1].split("updateCalibLabel")[0])
+check("non-iOS path hides prompt, just listens",
+      "no permission API" in html and html.count("hideCompassPrompt()") >= 3)
+check("heading arrival hides prompt",
+      html.index("compassLiveDataSeen = true") < html.index("hideCompassPrompt();", html.index("compassLiveDataSeen = true")))
 
 print(f"\n{len(fails)} failure(s)")
 sys.exit(1 if fails else 0)

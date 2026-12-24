@@ -254,6 +254,30 @@
       overflow-y: auto;
     }
 
+    /* COMPASS PERMISSION PROMPT (v1.2.4): visible upfront on load when
+       iOS orientation permission is needed, so the way to get the prompt
+       is obvious — no hidden first-tap-anywhere, no Reset required. */
+    #compass-prompt {
+      display: flex; align-items: center; gap: 12px;
+      width: 100%; max-width: 360px; flex-shrink: 0;
+      background: linear-gradient(135deg, rgba(2,132,199,0.28), rgba(14,165,233,0.16));
+      border: 1px solid rgba(125,211,252,0.65); border-radius: 16px;
+      padding: 12px 14px; color: #fff; text-align: left;
+      box-shadow: 0 4px 18px rgba(14,165,233,0.35);
+    }
+    #compass-prompt[hidden] { display: none; }
+    #compass-prompt .compass-prompt-text { flex: 1; min-width: 0; }
+    #compass-prompt strong { display: block; font-size: 0.92rem; margin-bottom: 3px; }
+    #compass-prompt span { display: block; font-size: 0.78rem; line-height: 1.35; color: rgba(255,255,255,0.88); }
+    #btn-enable-compass {
+      flex-shrink: 0; background: linear-gradient(135deg,#0284c7,#0ea5e9);
+      border: 1px solid #7dd3fc; color: #fff; padding: 10px 14px;
+      border-radius: 999px; font-size: 0.8rem; font-weight: 800;
+      letter-spacing: 0.2px; cursor: pointer;
+      box-shadow: 0 4px 16px rgba(14,165,233,0.45);
+    }
+    #btn-enable-compass:active { transform: scale(0.97); }
+
     /* COMPASS CALIBRATION STRIP */
     .calib-strip {
       display: flex;
@@ -726,7 +750,7 @@
       <p id="compass-modal-context">Safari hasn't given this page motion &amp; orientation access.</p>
       <ol>
         <li>Tap <b>Try again</b> below and choose <b>Allow</b> if Safari asks.</li>
-        <li>Still nothing? Tap <b>Open CellRadar directly</b> — a top-level Safari tab is the known-good context for the compass prompt, then tap the compass banner there.</li>
+        <li>Still nothing? Tap <b>Open CellRadar directly</b> — a top-level Safari tab is the known-good context for the compass prompt, then tap <b>Allow orientation</b> there.</li>
         <li>Only if Safari still never asks (it remembered an earlier “Don't Allow”): <b>Settings → Apps → Safari → Advanced → Website Data</b>, delete this site's data, reload, and choose <b>Allow</b>.</li>
       </ol>
       <p class="modal-note">Note: current iOS permission is per-site and a web page can't open iOS Settings for you — that's why deleting the site data is the last-resort way to bring the prompt back.</p>
@@ -743,10 +767,18 @@
     <!-- RADAR VIEW -->
     <section id="radar-view">
 
-      <!-- COMPASS STATUS BANNER (only if blocked / granted but no heading; the normal iOS tap-to-enable state shows no banner — first tap anywhere asks) -->
-      <button id="btn-enable-compass" type="button" style="display:none;background:linear-gradient(135deg,#0284c7,#0ea5e9);border:1px solid #7dd3fc;color:#fff;padding:7px 14px;border-radius:999px;font-size:0.74rem;font-weight:800;letter-spacing:0.3px;cursor:pointer;box-shadow:0 4px 16px rgba(14,165,233,0.4);">
-        🧭 COMPASS
-      </button>
+      <!-- COMPASS PERMISSION PROMPT (v1.2.4): shown upfront on load when
+           iOS needs orientation permission and no heading is flowing yet.
+           Tapping Allow orientation is the labeled way to get Safari's
+           prompt — Reset and other controls never trigger it. Hidden once
+           a heading arrives; denied/no-heading states explain the fix. -->
+      <div id="compass-prompt" role="status" hidden>
+        <div class="compass-prompt-text">
+          <strong id="compass-prompt-title">🧭 Enable compass</strong>
+          <span id="compass-prompt-detail">Allow orientation access so the radar points the right way as you turn your phone.</span>
+        </div>
+        <button id="btn-enable-compass" type="button">Allow orientation</button>
+      </div>
 
       <!-- COMPASS CALIBRATION STRIP -->
       <div class="calib-strip">
@@ -979,16 +1011,36 @@
     // (top-level tab = known-good context, same pattern as Voice Recorder).
     let compassRequestInFlight = false;
     let compassGrantedNoData = false;
+    let compassBlocked = false;
     let compassLastOutcome = '';
-    function showCompassBanner(text) {
-      const compassBtn = document.getElementById('btn-enable-compass');
-      if (compassBtn) {
-        compassBtn.style.display = 'inline-flex';
-        compassBtn.innerText = text;
-      }
+    // v1.2.4 (Andrew, Dec 24 2026): the permission ask is a visible,
+    // labeled card upfront — not a hidden first-tap-anywhere that made
+    // it look like Reset was the secret trigger. States are truthful:
+    // needed -> Allow orientation; denied / granted-but-no-heading ->
+    // plain explanation + How to fix (help modal with retry).
+    function showCompassPrompt(title, detail, buttonText) {
+      const prompt = document.getElementById('compass-prompt');
+      if (!prompt) return;
+      document.getElementById('compass-prompt-title').innerText = title;
+      document.getElementById('compass-prompt-detail').innerText = detail;
+      document.getElementById('btn-enable-compass').innerText = buttonText;
+      prompt.hidden = false;
+    }
+    function showCompassNeededPrompt() {
+      compassBlocked = false;
+      showCompassPrompt('🧭 Enable compass',
+        'Allow orientation access so the radar points the right way as you turn your phone.',
+        'Allow orientation');
     }
     function showCompassBlockedBanner() {
-      showCompassBanner('⚠️ COMPASS BLOCKED — TAP FOR FIX');
+      compassBlocked = true;
+      showCompassPrompt('⚠️ Compass blocked',
+        'Orientation access was denied, so the radar cannot tell which way you are facing.',
+        'How to fix');
+    }
+    function hideCompassPrompt() {
+      const prompt = document.getElementById('compass-prompt');
+      if (prompt) prompt.hidden = true;
     }
     function openCompassHelp() {
       const ctx = document.getElementById('compass-modal-context');
@@ -1008,12 +1060,13 @@
     }
 
     async function requestCompassAccess(showHelpOnBlock = false) {
-      // Gesture-only entry point: every caller is a tap handler.
-      const compassBtn = document.getElementById('btn-enable-compass');
+      // Gesture-only entry point: only the labeled Allow orientation
+      // button (and the help modal's Try again) call this.
       if (compassRequestInFlight) return false;
       if (typeof DeviceOrientationEvent === 'undefined' || typeof DeviceOrientationEvent.requestPermission !== 'function') {
+        // No permission API (Android/desktop): just listen, no prompt.
         attachOrientationListeners();
-        if (compassBtn) compassBtn.style.display = 'none';
+        hideCompassPrompt();
         return true;
       }
       compassRequestInFlight = true;
@@ -1021,8 +1074,9 @@
         const resp = await DeviceOrientationEvent.requestPermission();
         if (resp === 'granted') {
           compassLastOutcome = '';
+          compassBlocked = false;
           attachOrientationListeners();
-          if (compassBtn) compassBtn.style.display = 'none';
+          hideCompassPrompt();
           closeCompassHelp();
           // Granted but no live heading shortly after = blocked in
           // practice (e.g. embedding ate the sensor stream). Say so, and
@@ -1031,7 +1085,10 @@
             if (!compassLiveDataSeen) {
               compassGrantedNoData = true;
               compassLastOutcome = 'Safari granted motion access, but no compass heading has arrived.';
-              showCompassBanner('🧭 COMPASS GRANTED, NO HEADING — TAP FOR FIX');
+              compassBlocked = true;
+              showCompassPrompt('🧭 Compass granted, no heading',
+                'Safari allowed orientation access, but no heading has arrived yet, so the radar cannot point the right way.',
+                'How to fix');
             }
           }, 4000);
           return true;
@@ -1053,19 +1110,20 @@
     function setupOrientation() {
       const compassBtn = document.getElementById('btn-enable-compass');
       // Listen right away: if access was already granted (or this browser
-      // doesn't gate sensors), headings flow with no prompt and no banner.
+      // doesn't gate sensors), headings flow and the prompt hides itself
+      // on the first heading (handleOrientation).
       attachOrientationListeners();
       if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        // iOS difference vs location (Andrew asked Dec 15 2026): geolocation
-        // may prompt on page load, but Apple only honors the motion-sensor
-        // request from a user gesture — calling it on load is rejected
-        // without ever showing a prompt. Closest honest equivalent: no
-        // banner at all, and the FIRST tap anywhere on the page asks
-        // automatically (handler below). The banner only appears if that
-        // request is actually blocked or granted with no heading.
+        // iOS: Apple only honors the motion-sensor request from a user
+        // gesture, so it cannot prompt on page load like location does.
+        // v1.2.4: instead of v1.2.0's invisible first-tap-anywhere (which
+        // made Reset look like the trigger), show the labeled Enable
+        // compass card immediately on load. Only its Allow orientation
+        // button asks; Reset just resets trim.
+        if (!compassLiveDataSeen) showCompassNeededPrompt();
         if (compassBtn) {
           compassBtn.addEventListener('click', () => {
-            if (compassGrantedNoData) openCompassHelp();
+            if (compassBlocked || compassGrantedNoData) openCompassHelp();
             else requestCompassAccess(true);
           });
         }
@@ -1074,20 +1132,11 @@
         document.getElementById('compass-modal-backdrop').addEventListener('click', (e) => {
           if (e.target === e.currentTarget) closeCompassHelp();
         });
-        // First tap anywhere else also counts as the gesture (click only:
-        // touchend+pointerup+click triple-fired one tap into three
-        // concurrent permission requests).
-        const onFirstInteraction = async (ev) => {
-          if (compassLiveDataSeen) { window.removeEventListener('click', onFirstInteraction, true); return; }
-          if (ev.target && ev.target.closest && ev.target.closest('#btn-enable-compass, #compass-modal-backdrop')) return;
-          const ok = await requestCompassAccess(false);
-          if (ok) window.removeEventListener('click', onFirstInteraction, true);
-        };
-        window.addEventListener('click', onFirstInteraction, true);
       } else {
-        // Non-iOS (Android Chrome/Firefox, etc.): attach immediately.
+        // Non-iOS (Android Chrome/Firefox, desktop): no permission API,
+        // so no prompt card at all — just listen.
         attachOrientationListeners();
-        if (compassBtn) compassBtn.style.display = 'none';
+        hideCompassPrompt();
       }
     }
 
@@ -1119,8 +1168,8 @@
         if (!compassLiveDataSeen) {
           compassLiveDataSeen = true;
           compassGrantedNoData = false;
-          const compassBtn = document.getElementById('btn-enable-compass');
-          if (compassBtn) compassBtn.style.display = 'none';
+          compassBlocked = false;
+          hideCompassPrompt();
         }
       }
     }
