@@ -49,11 +49,12 @@ check("no hidden first-tap-anywhere handler (v1.2.4)", "onFirstInteraction" not 
 check("requestPermission called in exactly one place (gesture handler path)",
       html.count("await DeviceOrientationEvent.requestPermission()") == 1)
 
-# v1.1.2 design (Andrew, Dec 15 2026): header clears launcher Awake/X,
-# legend + env chip one line, no RSRP text, no AUTO: prefix, OR/IN/DIN
+# v1.1.2 design (Andrew, Dec 15 2026): legend + env chip one line, no
+# RSRP text, no AUTO: prefix, OR/IN/DIN (header name row removed in
+# v1.3.0; embedded clearance is now a narrow-viewport top inset)
 for needle in ("document.documentElement.classList.add('embedded')",
                "html.embedded #header",
-               "calc(env(safe-area-inset-top) + 10px)",
+               "calc(env(safe-area-inset-top) + 62px)",
                "flex-wrap: nowrap",
                "OR = Outdoor", "DIN = Deep Indoor", "ENV_NAME"):
     check(f"design v1.1.2: {needle}", needle in html)
@@ -104,17 +105,12 @@ check(f"distance to edge ~55m (got {d:.0f})", 40 < d < 75)
 check("server VERSION matches file", mod.VERSION == version)
 check("env attenuation intact", mod.ENV_ATTENUATION_DB == {"outdoor": 0.0, "indoor": 18.0, "deep": 30.0})
 
-# v1.2.0 (Andrew, Dec 15 2026): title shares Awake/X line, location badge
-# + RELOAD removed (its no-banner first-tap-anywhere compass ask was
-# superseded by the visible upfront prompt in v1.2.4 below)
+# v1.2.0 (Andrew, Dec 15 2026): location badge + RELOAD removed (its
+# no-banner first-tap-anywhere compass ask was superseded by the
+# visible upfront prompt in v1.2.4 below)
 for gone in ("brand-badge", "btn-force-reload", ">RELOAD</span>", "TAP TO ENABLE COMPASS",
              "forceClearCacheAndReload", "/api/reverse-geocode?lat="):
     check(f"v1.2.0 removed: {gone}", gone not in html)
-for needle in ("html.embedded .header-primary", "min-height: 52px",
-               "max-width: calc(100% - 218px)",
-               "attachOrientationListeners();\n      if (typeof DeviceOrientationEvent"):
-    check(f"v1.2.0: {needle[:40]}", needle in html)
-check("title before carrier pills", html.index("📡 CellRadar") < html.index('data-carrier="AT&T"'))
 
 # v1.2.1 (Andrew, Dec 15 2026): legend is tactical-map only (hidden on
 # Directional Radar), ranges use an en dash not an ellipsis (the old
@@ -179,9 +175,38 @@ check("Reset handler only resets trim (never asks permission)",
       "requestPermission" not in html.split("btn-reset-calib")[1].split("updateCalibLabel")[0]
       and "requestCompassAccess" not in html.split("btn-reset-calib")[1].split("updateCalibLabel")[0])
 check("non-iOS path hides prompt, just listens",
-      "no permission API" in html and html.count("hideCompassPrompt()") >= 3)
+      "no prompt card at" in html and html.count("hideCompassPrompt()") >= 3)
 check("heading arrival hides prompt",
       html.index("compassLiveDataSeen = true") < html.index("hideCompassPrompt();", html.index("compassLiveDataSeen = true")))
+
+# v1.3.0 Aero app-ification (Andrew, Dec 27, 2026): no in-app name
+# header, disc scales with the window (desktop grid: disc left,
+# telemetry column right; phone single column), no stray scrollbar,
+# orientation prompt gated to Apple touch devices with the permission
+# API (touch + iOS platform + API, like Snow Globe/FishDepth) so a
+# desktop window never sees "Allow orientation"
+for gone in ("brand-title", "header-primary", "<span>📡 CellRadar</span>"):
+    check(f"v1.3.0 name header removed: {gone}", gone not in html)
+for needle in ("appleTouchDevice", "needsOrientationPermission()",
+               "navigator.maxTouchPoints", "(pointer: coarse)",
+               "platform === 'MacIntel' && maxTouchPoints > 1",
+               "if (!needsOrientationPermission()) return; // never prompt on desktop",
+               "if (needsOrientationPermission()) {",
+               "@media (min-width: 900px)",
+               'grid-template-areas: "disc prompt" "disc calib" "disc telemetry"',
+               "width: min(82vw, 44dvh, 420px)",
+               "width: min(100%, calc(100dvh - 210px), 820px)",
+               "container-type: size", "15.5cqw",
+               "scrollbar-width: none", "height: 100dvh",
+               'media="(prefers-color-scheme: light)"',
+               "prefers-color-scheme: light"):
+    check(f"v1.3.0: {needle[:48]}", needle in html)
+check("prompt gate requires all three (touch+iOS+API)",
+      html.index("function needsOrientationPermission()")
+      < html.index("typeof DeviceOrientationEvent.requestPermission === 'function'")
+      < html.index("function showCompassPrompt"))
+check("carrier pills are the first header controls now",
+      html.index('data-carrier="AT&T"') < html.index('id="tab-radar"'))
 
 print(f"\n{len(fails)} failure(s)")
 sys.exit(1 if fails else 0)

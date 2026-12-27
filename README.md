@@ -9,7 +9,7 @@ honest estimates (log-distance path loss), labeled with provenance.
 - Serve: `python3 server.py` → 127.0.0.1:8099, Tailscale Serve HTTPS :8447.
   OpenRC service `cell-tower-radar` (supervise-daemon).
 - Version: see `VERSION` / `static/version.json` / `/api/health`
-  (v1.2.4, Dec 24, 2026).
+  (v1.3.0, Dec 27, 2026).
 - Tests: `python3 test_cellradar.py` (static checks + geometry units).
 - Secrets/data stay out of git: `.opencellid-token`, `cell_towers.db`,
   `opencellid-data/`, logs (see `.gitignore`).
@@ -136,3 +136,18 @@ honest estimates (log-distance path loss), labeled with provenance.
   the Directional Radar / Tactical Map tabs, replacing the big map card.
 - Tactical map shows the current estimated signal (from Directional
   Radar) above the tower-count pill, lower-left.
+
+## v1.3.0 — Dec 27, 2026 (Aero app-ification)
+
+- No in-app name header (the Aero shell/window names the app); carrier
+  pills + view switcher share one header row on desktop, stack on phone.
+  Embedded narrow viewports keep the launcher Awake/✕ top clearance.
+- The radar disc scales with the window (container-query units scale the
+  arrow/shaft/hub/cardinals with it): maximized is a desktop grid with
+  the disc taking the leftover space and prompt/calibration/telemetry in
+  a right-hand column; phone stays a single column. No stray scrollbar.
+- "Allow orientation" is gated to Apple touch devices with the
+  orientation-permission API (touch + iOS platform + API, same gate as
+  Snow Globe/FishDepth) — desktop Chrome exposes the API too, and a
+  desktop window no longer gets a phone compass prompt.
+- Auto light/dark already present; theme-color now follows the scheme.
