@@ -9,7 +9,7 @@ honest estimates (log-distance path loss), labeled with provenance.
 - Serve: `python3 server.py` → 127.0.0.1:8099, Tailscale Serve HTTPS :8447.
   OpenRC service `cell-tower-radar` (supervise-daemon).
 - Version: see `VERSION` / `static/version.json` / `/api/health`
-  (v1.3.0, Dec 27, 2026).
+  (v1.3.1, Dec 27, 2026).
 - Tests: `python3 test_cellradar.py` (static checks + geometry units).
 - Secrets/data stay out of git: `.opencellid-token`, `cell_towers.db`,
   `opencellid-data/`, logs (see `.gitignore`).
@@ -151,3 +151,4 @@ honest estimates (log-distance path loss), labeled with provenance.
   Snow Globe/FishDepth) — desktop Chrome exposes the API too, and a
   desktop window no longer gets a phone compass prompt.
 - Auto light/dark already present; theme-color now follows the scheme.
+- v1.3.1: desktop right-hand column vertically centered beside the disc.

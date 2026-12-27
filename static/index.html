@@ -673,8 +673,8 @@
       #radar-view {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(340px, 470px);
-        grid-template-rows: auto auto auto;
-        grid-template-areas: "disc prompt" "disc calib" "disc telemetry";
+        grid-template-rows: 1fr auto auto auto 1fr;
+        grid-template-areas: "disc ." "disc prompt" "disc calib" "disc telemetry" "disc .";
         align-content: center; align-items: center;
         column-gap: 28px; row-gap: 12px;
         padding: 20px 28px calc(var(--safe-bottom) + 20px);
