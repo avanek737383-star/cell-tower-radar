@@ -53,21 +53,29 @@
     /* HEADER (Aero app-ification, Dec 27, 2026): no in-app name row —
        the shell/window already names the app. Controls fill the width:
        carrier pills + view switcher side by side on desktop, stacked on
-       phone. Inside the phone Service Launcher viewer the floating
-       Awake/X row still needs its clearance, so embedded narrow
-       viewports keep a top inset; desktop windows do not waste it. */
+       phone. Top-hat rule (Andrew, Dec 27, 2026): inside the Aero
+       phone shell the carrier-pill row sits on the same line as the
+       floating Awake sun (44px tall, top = safe-area + 28px) instead
+       of below a blank clearance band, and the row reserves right
+       padding so no pill slides under the sun. Pills condense a
+       notch so all four fit beside it. */
     @media (max-width: 899px) {
-      html.embedded #header { padding-top: calc(env(safe-area-inset-top) + 62px); }
+      html.embedded #header { padding-top: calc(env(safe-area-inset-top) + 28px); }
+      html.embedded .filter-bar {
+        min-height: 44px; align-items: center;
+        padding-right: 54px; gap: 5px;
+      }
+      html.embedded .filter-pill { padding: 4px 8px; font-size: 0.68rem; }
     }
     #header {
       background: var(--card);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       border-bottom: 1px solid var(--border);
-      padding: calc(var(--safe-top) + 8px) 14px 10px;
+      padding: calc(var(--safe-top) + 8px) 14px 8px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 6px;
       z-index: 1000;
       flex-shrink: 0;
     }

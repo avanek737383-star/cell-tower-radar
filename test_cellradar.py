@@ -51,10 +51,12 @@ check("requestPermission called in exactly one place (gesture handler path)",
 
 # v1.1.2 design (Andrew, Dec 15 2026): legend + env chip one line, no
 # RSRP text, no AUTO: prefix, OR/IN/DIN (header name row removed in
-# v1.3.0; embedded clearance is now a narrow-viewport top inset)
+# v1.3.0; v1.3.2 top-hat: pill row shares the Awake sun line)
 for needle in ("document.documentElement.classList.add('embedded')",
                "html.embedded #header",
-               "calc(env(safe-area-inset-top) + 62px)",
+               "calc(env(safe-area-inset-top) + 28px)",
+               "html.embedded .filter-bar",
+               "padding-right: 54px",
                "flex-wrap: nowrap",
                "OR = Outdoor", "DIN = Deep Indoor", "ENV_NAME"):
     check(f"design v1.1.2: {needle}", needle in html)
