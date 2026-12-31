@@ -283,6 +283,38 @@ def calculate_bearing(lat1, lon1, lat2, lon2):
     return round(bearing, 1)
 
 
+def bands_for(band_str=""):
+    """Every band named in a site's band string, as (label, freq_mhz).
+
+    A phone camps on the strongest band a site offers, not the fastest:
+    a "n77 C-Band + B12 LTE" site 2 km away serves most phones on B12.
+    The old estimator picked ONE frequency by whichever substring check
+    ran first (low-band tokens won), so multi-band sites were priced by
+    accident. Now each named band is priced and the best one wins, and
+    the winning band is reported so the UI can say what it assumed.
+    Unknown band (e.g. OpenCellID rows) falls back to a mid-band guess.
+    """
+    b = band_str or ""
+    found = []
+    if "C-Band" in b or "3.7" in b or "n77" in b:
+        found.append(("n77 C-Band", 3700.0))
+    if "2.5" in b or "n41" in b:
+        found.append(("n41 2.5 GHz", 2500.0))
+    if "B30" in b or "WCS" in b:
+        found.append(("B30 WCS", 2350.0))
+    if "B66" in b or "B4" in b or "AWS" in b or "n66" in b:
+        found.append(("B66 AWS", 2100.0))
+    if "B2" in b or "PCS" in b or "n25" in b:
+        found.append(("B2 PCS", 1900.0))
+    if "B14" in b or "FirstNet" in b:
+        found.append(("B14 FirstNet", 750.0))
+    if "700" in b or "600" in b or "B12" in b or "B13" in b or "n71" in b or "n5" in b or "Low Band" in b:
+        found.append(("low band", 750.0))
+    if "mmWave" in b:
+        found.append(("mmWave", 28000.0))
+    return found or [("mid band (assumed)", 1900.0)]
+
+
 def estimate_signal_strength(dist_m, band_str="", env="outdoor"):
     """
     Estimates RSRP (dBm) and signal bars (1-5) using Log-Distance Path Loss model.
@@ -290,20 +322,20 @@ def estimate_signal_strength(dist_m, band_str="", env="outdoor"):
     attenuation (indoor -18 dB, deep indoor -30 dB) before clamping.
     Quality tiers match the on-page RSRP legend: >-75 excellent, -75..-90 good,
     -90..-105 fair, below that fringe/weak.
+    This is a MODEL, not a measurement: a web page cannot read the phone's
+    real RSRP. Callers get the assumed serving band back so the UI can
+    label the number as an estimate with its assumption attached.
     """
-    freq_mhz = 1900.0
-    if "700" in band_str or "600" in band_str or "B12" in band_str or "B13" in band_str or "n71" in band_str:
-        freq_mhz = 750.0
-    elif "C-Band" in band_str or "3.7" in band_str or "n77" in band_str:
-        freq_mhz = 3700.0
-    elif "2.5" in band_str or "n41" in band_str:
-        freq_mhz = 2500.0
-
     d = max(dist_m, 20.0)
-    path_loss = 20 * math.log10(freq_mhz) + 32 * math.log10(d) - 27.55
     tx_power = 44.0
     atten = ENV_ATTENUATION_DB[normalize_env(env)]
-    rsrp = round(tx_power - path_loss - atten, 1)
+    best_rsrp, best_band = None, ""
+    for label, freq_mhz in bands_for(band_str):
+        path_loss = 20 * math.log10(freq_mhz) + 32 * math.log10(d) - 27.55
+        cand = tx_power - path_loss - atten
+        if best_rsrp is None or cand > best_rsrp:
+            best_rsrp, best_band = cand, label
+    rsrp = round(best_rsrp, 1)
     rsrp = max(min(rsrp, -48.0), -125.0)
 
     if rsrp >= -75:
@@ -317,7 +349,7 @@ def estimate_signal_strength(dist_m, band_str="", env="outdoor"):
     else:
         bars, quality = 1, "MARGINAL"
 
-    return rsrp, bars, quality
+    return rsrp, bars, quality, best_band
 
 
 def infer_osm_carrier(tags, idx):
@@ -716,7 +748,22 @@ def enrich_tower(row, ref_lat, ref_lon, env="outdoor"):
     r = dict(row)
     dist_m = haversine_distance_m(ref_lat, ref_lon, r["lat"], r["lon"])
     bearing = calculate_bearing(ref_lat, ref_lon, r["lat"], r["lon"])
-    rsrp, bars, quality = estimate_signal_strength(dist_m, r.get("band", ""), env)
+    rsrp, bars, quality, serving_band = estimate_signal_strength(dist_m, r.get("band", ""), env)
+    # Honest uncertainty (Andrew, Dec 31 2026): this number is modeled from
+    # distance + assumed band + guessed environment, never measured. The
+    # ± widens when the inputs are inferred rather than known.
+    source = r.get("source") or "curated"
+    uncertainty = 8
+    if source == "opencellid":
+        uncertainty = 12
+    elif source == "osm":
+        uncertainty = 15
+    if r.get("band_inferred"):
+        uncertainty += 3
+    if env != "outdoor":
+        uncertainty += 4  # environment itself is a heuristic guess
+    r["rsrp_uncertainty_db"] = uncertainty
+    r["serving_band"] = serving_band
     r["distance_m"] = round(dist_m, 1)
     r["distance_mi"] = round(dist_m * 0.000621371, 2)
     r["distance_ft"] = round(dist_m * 3.28084)
@@ -908,7 +955,7 @@ class TowerRequestHandler(BaseHTTPRequestHandler):
                         if not overridden:
                             matched.append(enrich_tower(site, user_lat, user_lon, env))
 
-                matched.sort(key=lambda x: (0 if "5G" in x.get("radio", "") else 1, x["distance_m"]))
+                matched.sort(key=lambda x: (-(x["rsrp_dbm"] + (5 if "5G" in x.get("radio", "") else 0)), x["distance_m"]))
                 total_in_bbox = len(matched)
                 result = spatial_sample_towers(matched, south, west, north, east, max_towers)
 
@@ -995,7 +1042,10 @@ class TowerRequestHandler(BaseHTTPRequestHandler):
                     if not overridden:
                         result.append(enrich_tower(site, user_lat, user_lon, env))
 
-            result.sort(key=lambda x: (0 if "5G" in x.get("radio", "") else 1, x["distance_m"]))
+            # Strongest estimated signal first (5G gets a 5 dB preference, the way
+            # a phone prefers NR when it is close) — NOT nearest-5G-first, which
+            # pointed the radar at a far weak 5G site over a strong near LTE one.
+            result.sort(key=lambda x: (-(x["rsrp_dbm"] + (5 if "5G" in x.get("radio", "") else 0)), x["distance_m"]))
 
             self.send_response(200)
             self.send_header("Content-Type", "application/json")

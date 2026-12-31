@@ -45,7 +45,9 @@ for needle in ("compassRequestInFlight", "compassGrantedNoData",
     check(f"compass v1.1.1: {needle}", needle in html)
 check("no on-load permission request", "grantedOnLoad" not in html
       and "requestCompassAccess(false, " not in html)
-check("no hidden first-tap-anywhere handler (v1.2.4)", "onFirstInteraction" not in html)
+check("no hidden first-tap-anywhere handler for never-granted (v1.2.4)",
+      "onFirstInteraction" not in html and "silentReask" in html
+      and html.index("rememberedGrant") < html.index("silentReask"))
 check("requestPermission called in exactly one place (gesture handler path)",
       html.count("await DeviceOrientationEvent.requestPermission()") == 1)
 
@@ -166,7 +168,6 @@ for needle in ('id="compass-prompt"', 'id="compass-prompt-title"',
                'id="compass-prompt-detail"', "🧭 Enable compass",
                "Allow orientation access so the radar points the right way",
                ">Allow orientation</button>", "showCompassNeededPrompt()",
-               "if (!compassLiveDataSeen) showCompassNeededPrompt();",
                "compassBlocked", "How to fix", "hideCompassPrompt()",
                "Orientation access was denied",
                "Compass granted, no heading"):
@@ -209,6 +210,50 @@ check("prompt gate requires all three (touch+iOS+API)",
       < html.index("function showCompassPrompt"))
 check("carrier pills are the first header controls now",
       html.index('data-carrier="AT&T"') < html.index('id="tab-radar"'))
+
+# v1.4.0 (Andrew, Dec 31, 2026): orientation auto-enable, signal honesty,
+# env-flip damping, pinch-zoom pop
+for needle in ("cellradar-orientation-granted", "rememberedGrant",
+               "silentReask", "Compass re-enable",
+               "aero-orientation", "applyHeading",
+               "webkitCompassAccuracy !== -1",
+               "e.webkitCompassHeading + getScreenOrientationOffset()",
+               "return -window.orientation;",
+               "zoomSnap: 0", "bounceAtZoomLimits: false",
+               "keepBuffer: 4", "updateWhenZooming: false",
+               "heatmapTowers", "towerMarkerById", "clusterBucket",
+               "animate: false",
+               "rsrp_uncertainty_db", "serving_band", "not measured",
+               "model est.", "freqsForBandJs",
+               "inp.buildingInside !== true",
+               "tower${shown === 1"):
+    check(f"v1.4.0: {needle[:48]}", needle in html or needle in server_src)
+check("relative alpha no longer treated as north",
+      "else if (!hasAbsoluteCompass" not in html)
+check("radar target strongest-signal, not 5G-first",
+      "score(b) - score(a)" in html and "const a5" not in html)
+check("server sort strongest-signal", "x[\"rsrp_dbm\"] + (5 if" in server_src)
+check("deep indoor requires building footprint",
+      "if (env === 'deep' && inp.buildingInside !== true) env = 'indoor';" in html)
+check("no two-level env jump", "Math.abs(LEVELS[target] - LEVELS[detectedEnv]) > 1" in html)
+
+# Signal model units: best named band wins and is reported
+r_cband_only = mod.estimate_signal_strength(2270, "n77 C-Band (3.7 GHz)", "outdoor")
+r_multi = mod.estimate_signal_strength(2270, "n77 C-Band + B12 LTE", "outdoor")
+check(f"multi-band site served by low band ({r_multi[0]} > {r_cband_only[0]})",
+      r_multi[0] > r_cband_only[0] + 10 and r_multi[3] == "low band")
+r_tmo = mod.estimate_signal_strength(2270, "n41 / n71 5G (OSM)", "outdoor")
+check("n41/n71 site served by low band", r_tmo[3] == "low band" and r_tmo[0] > -100)
+r_unknown = mod.estimate_signal_strength(1000, "5G NR (OpenCellID)", "outdoor")
+check("unknown band labeled assumed", r_unknown[3] == "mid band (assumed)")
+check("bands_for parses all named bands",
+      len(mod.bands_for("n77 C-Band + B2/B12")) == 3)
+enr = mod.enrich_tower({"lat": 42.9, "lon": -85.8, "band": "n77 C-Band + B12",
+                        "carrier": "AT&T", "radio": "5G NR", "source": "osm",
+                        "band_inferred": 1, "mcc": 310},
+                       42.8778, -85.83, "indoor")
+check(f"uncertainty widens for inferred+indoor (got {enr['rsrp_uncertainty_db']})",
+      enr["rsrp_uncertainty_db"] == 15 + 3 + 4 and enr["serving_band"] == "low band")
 
 print(f"\n{len(fails)} failure(s)")
 sys.exit(1 if fails else 0)

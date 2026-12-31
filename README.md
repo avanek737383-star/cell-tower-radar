@@ -9,7 +9,7 @@ honest estimates (log-distance path loss), labeled with provenance.
 - Serve: `python3 server.py` → 127.0.0.1:8099, Tailscale Serve HTTPS :8447.
   OpenRC service `cell-tower-radar` (supervise-daemon).
 - Version: see `VERSION` / `static/version.json` / `/api/health`
-  (v1.3.2, Dec 27, 2026).
+  (v1.4.0, Dec 31, 2026).
 - Tests: `python3 test_cellradar.py` (static checks + geometry units).
 - Secrets/data stay out of git: `.opencellid-token`, `cell_towers.db`,
   `opencellid-data/`, logs (see `.gitignore`).
@@ -153,3 +153,30 @@ honest estimates (log-distance path loss), labeled with provenance.
 - Auto light/dark already present; theme-color now follows the scheme.
 - v1.3.1: desktop right-hand column vertically centered beside the disc.
 - v1.3.2: top-hat header — carrier pills share the Aero Awake sun line, no blank band, no overlap.
+
+## v1.4.0 — Dec 31, 2026 (orientation / signal honesty / pinch pop)
+
+- Compass auto-enable: a grant on this origin (host+port) is remembered;
+  next visit there is no upfront card and the first tap silently re-asks
+  (Safari answers a remembered grant with no prompt). Never-granted
+  origins still get the labeled card. Note iOS permission is per origin,
+  so the Compass app (different port) cannot grant for CellRadar. The
+  page also accepts an `aero-orientation` postMessage heading relay from
+  the Aero shell origin if the launcher ever brokers sensors.
+- Landscape heading fixed: webkitCompassHeading is device-top; the screen
+  angle is now added (legacy window.orientation negated), invalid
+  readings (accuracy -1) are skipped, and relative alpha is no longer
+  treated as north.
+- Signal estimate honesty: multi-band sites are priced per named band and
+  the strongest (serving) band wins, reported in the UI; the number wears
+  `≈` and a `±` uncertainty that widens for inferred data / guessed
+  environment, labeled "model est., not measured" (a web page cannot read
+  real RSRP). Radar target is strongest estimated signal (5G +5 dB
+  preference), not nearest-5G-first.
+- Environment flips damped: deep indoor now requires an actual building
+  footprint, and env changes step through indoor (no 30 dB
+  deep<->outdoor teleport like the Dec 31 -76 GOOD / -106 WEAK swing).
+- Pinch-zoom release pop: fractional zoom (zoomSnap 0, no limit bounce),
+  tile keepBuffer/no mid-zoom churn, heatmap towers union across fetches,
+  and tower markers diff instead of full cluster rebuilds.
+- "1 tower" singular; other-carrier hint shows when <=2 towers in view.

@@ -862,7 +862,8 @@
 
           <div class="sig-metric">
             <span class="sig-label" id="sig-label">Est. outdoor signal</span>
-            <span id="sig-dbm" class="sig-val">-72 dBm</span>
+            <span id="sig-dbm" class="sig-val">≈-72 dBm</span>
+            <span id="sig-note" style="font-size:0.7rem;color:var(--text-muted);font-family:monospace;">model estimate, not measured</span>
             <div class="bars-container">
               <div class="sig-bar b1 active"></div>
               <div class="sig-bar b2 active"></div>
@@ -937,6 +938,12 @@
     let coverageLayer = null;
     let radarTowers = [];
     let mapTowers = [];
+    // Heatmap towers are a UNION across fetches (Dec 31, 2026): each
+    // zoom/pan fetch returns a differently-sampled set, and repainting
+    // from only the new set made coverage shapes pop on pinch release.
+    // Merging means towers only ever get added near the view, so the
+    // heatmap is continuous across zooms. Reset on carrier change.
+    let heatmapTowers = [];
     let nearestTower = null;
     let map, userMarker, towerMarkersGroup, towerRingsGroup, selectedTowerRing, bearingLine;
     let mapInitializedView = false;
@@ -1125,6 +1132,17 @@
         if (resp === 'granted') {
           compassLastOutcome = '';
           compassBlocked = false;
+          // Remember the grant for THIS origin (host+port). iOS gives a
+          // web page no way to ask "was I granted before?", and events
+          // do not flow on a fresh load until requestPermission() runs
+          // again from a gesture — so next visit we re-ask silently on
+          // the first tap, which Safari answers without a prompt when
+          // it still remembers the grant (Andrew, Dec 31, 2026: an
+          // already-allowed compass should auto-enable). Note the
+          // Compass app is a different port = different origin to iOS,
+          // so its grant cannot carry over here; each Aero sensor app
+          // remembers its own.
+          try { localStorage.setItem('cellradar-orientation-granted', '1'); } catch (e) {}
           attachOrientationListeners();
           hideCompassPrompt();
           closeCompassHelp();
@@ -1144,6 +1162,7 @@
           return true;
         }
         compassLastOutcome = 'Safari returned "' + resp + '" for motion & orientation access.';
+        try { localStorage.removeItem('cellradar-orientation-granted'); } catch (e) {}
         showCompassBlockedBanner();
         if (showHelpOnBlock) openCompassHelp();
         return false;
@@ -1171,7 +1190,34 @@
         // made Reset look like the trigger), show the labeled Enable
         // compass card immediately on load. Only its Allow orientation
         // button asks; Reset just resets trim.
-        if (!compassLiveDataSeen) showCompassNeededPrompt();
+        // v1.4.0 (Andrew, Dec 31, 2026): if this origin was granted
+        // before, auto-enable instead — no card upfront, and the first
+        // tap anywhere silently re-asks (Safari answers a remembered
+        // grant with no prompt). Only a never-granted origin gets the
+        // upfront card. If no tap and no heading within a few seconds,
+        // the card appears with re-enable wording so it is never stuck.
+        let rememberedGrant = false;
+        try { rememberedGrant = localStorage.getItem('cellradar-orientation-granted') === '1'; } catch (e) {}
+        if (rememberedGrant && !compassLiveDataSeen) {
+          const silentReask = (ev) => {
+            if (compassLiveDataSeen) return;
+            if (ev.target && ev.target.closest && ev.target.closest('#btn-enable-compass')) return;
+            window.removeEventListener('pointerup', silentReask, true);
+            window.removeEventListener('keydown', silentReask, true);
+            requestCompassAccess(false);
+          };
+          window.addEventListener('pointerup', silentReask, true);
+          window.addEventListener('keydown', silentReask, true);
+          setTimeout(() => {
+            if (!compassLiveDataSeen && !compassBlocked) {
+              showCompassPrompt('🧭 Compass re-enable',
+                'Orientation was allowed here before. Tap Allow orientation (or tap anywhere in the app) and it should switch back on without Safari asking again.',
+                'Allow orientation');
+            }
+          }, 6000);
+        } else if (!compassLiveDataSeen) {
+          showCompassNeededPrompt();
+        }
         if (compassBtn) {
           compassBtn.addEventListener('click', () => {
             if (compassBlocked || compassGrantedNoData) openCompassHelp();
@@ -1196,34 +1242,60 @@
         return window.screen.orientation.angle;
       }
       if (typeof window.orientation === 'number') {
-        return window.orientation;
+        // Legacy Safari window.orientation uses the opposite sign to
+        // screen.orientation.angle; negate so callers add one quantity.
+        return -window.orientation;
       }
       return 0;
     }
 
+    function applyHeading(compass) {
+      rawHeading = ((Math.round(compass) % 360) + 360) % 360;
+      if (!compassLiveDataSeen) {
+        compassLiveDataSeen = true;
+        compassGrantedNoData = false;
+        compassBlocked = false;
+        hideCompassPrompt();
+      }
+    }
+
     function handleOrientation(e) {
       let compass = null;
-      if (typeof e.webkitCompassHeading === 'number' && !Number.isNaN(e.webkitCompassHeading)) {
-        compass = e.webkitCompassHeading;
+      if (typeof e.webkitCompassHeading === 'number' && !Number.isNaN(e.webkitCompassHeading)
+          && e.webkitCompassAccuracy !== -1) {
+        // webkitCompassHeading is where the TOP OF THE DEVICE points.
+        // In landscape the screen's up is a device side, so add the
+        // screen angle or the radar is 90° off sideways (Dec 31, 2026).
+        // webkitCompassAccuracy -1 means the reading is invalid; skip it.
+        compass = (e.webkitCompassHeading + getScreenOrientationOffset()) % 360;
       } else if (e.type === 'deviceorientationabsolute' || e.absolute === true) {
         if (typeof e.alpha === 'number') {
           hasAbsoluteCompass = true;
           compass = (360 - e.alpha + getScreenOrientationOffset()) % 360;
         }
-      } else if (!hasAbsoluteCompass && typeof e.alpha === 'number') {
-        compass = (360 - e.alpha + getScreenOrientationOffset()) % 360;
       }
-
-      if (compass !== null) {
-        rawHeading = ((Math.round(compass) % 360) + 360) % 360;
-        if (!compassLiveDataSeen) {
-          compassLiveDataSeen = true;
-          compassGrantedNoData = false;
-          compassBlocked = false;
-          hideCompassPrompt();
-        }
-      }
+      // A relative alpha (absolute === false) has an arbitrary zero —
+      // treating it as north made the radar confidently wrong. No
+      // heading is better than a fake one; the prompt stays up.
+      if (compass !== null) applyHeading(compass);
     }
+
+    // Aero shell relay (ready for the launcher): the shell is one origin
+    // for every app, so if it ever brokers orientation it can postMessage
+    // headings here and the compass auto-enables with no per-app grant.
+    // Only accept from the same host (the launcher port, or ourselves).
+    window.addEventListener('message', (ev) => {
+      try {
+        const u = new URL(ev.origin);
+        if (u.hostname !== location.hostname) return;
+        if (u.port !== '8462' && ev.origin !== location.origin) return;
+      } catch (e) { return; }
+      const d = ev.data;
+      if (d && d.type === 'aero-orientation' && typeof d.heading === 'number'
+          && !Number.isNaN(d.heading)) {
+        applyHeading(((d.heading % 360) + 360) % 360);
+      }
+    });
 
     function shortestDelta(target, current) { return ((target - current) % 360 + 540) % 360 - 180; }
 
@@ -1324,7 +1396,13 @@
       if (inp.stationarySec >= 90 && acc !== null && acc > 20) {
         score += 1; reasons.push('stationary a while, weak GPS');
       }
-      const env = score >= 5 ? 'deep' : (score >= 2 ? 'indoor' : 'outdoor');
+      // Deep indoor (-30 dB) is a huge claim: it needs the building
+      // footprint to actually say "inside", not just weak GPS. Weak GPS
+      // alone (car, tree cover, urban canyon) caps at indoor. This was
+      // the Dec 31 jump: -76 GOOD outdoors flipping to ~-106 WEAK when
+      // GPS accuracy sagged, with no building involved.
+      let env = score >= 5 ? 'deep' : (score >= 2 ? 'indoor' : 'outdoor');
+      if (env === 'deep' && inp.buildingInside !== true) env = 'indoor';
       return { env, score, reasons };
     }
 
@@ -1367,14 +1445,21 @@
         if (map) loadTowersForCurrentView();
         return;
       }
-      if (envCandidate !== result.env) {
-        envCandidate = result.env;
+      // No two-level jumps (deep <-> outdoor is a 30 dB swing in the
+      // displayed estimate): step through indoor, and hold each step
+      // the full hysteresis window, so the number walks instead of
+      // teleporting between -76 and -106 on a GPS-accuracy wobble.
+      const LEVELS = { outdoor: 0, indoor: 1, deep: 2 };
+      let target = result.env;
+      if (Math.abs(LEVELS[target] - LEVELS[detectedEnv]) > 1) target = 'indoor';
+      if (envCandidate !== target) {
+        envCandidate = target;
         envCandidateSince = now;
         updateEnvChip();
         return;
       }
       if (now - envCandidateSince >= 8000) {
-        detectedEnv = result.env;
+        detectedEnv = target;
         envCandidate = null;
         updateEnvChip();
         loadTowers();
@@ -1478,13 +1563,21 @@
       document.getElementById('sig-distance').innerText = `${t.distance_mi} MI`;
       document.getElementById('sig-dist-detail').innerText = `${t.distance_ft.toLocaleString()} FT`;
       document.getElementById('sig-label').innerText = t.env_label || 'Est. Signal Strength';
-      document.getElementById('sig-dbm').innerText = `${t.rsrp_dbm} dBm`;
+      // Honest label (Dec 31, 2026): a web page cannot read the phone's
+      // real RSRP. This is modeled from tower distance + assumed serving
+      // band + guessed environment, so it wears its ≈ and ± openly.
+      const unc = t.rsrp_uncertainty_db ? `±${t.rsrp_uncertainty_db}` : '±?';
+      document.getElementById('sig-dbm').innerText = `≈${Math.round(t.rsrp_dbm)} dBm`;
+      const sigNote = document.getElementById('sig-note');
+      if (sigNote) {
+        sigNote.innerText = `${unc} dB model est. · via ${t.serving_band || 'assumed band'} · ${t.distance_mi} mi · not measured`;
+      }
       document.getElementById('sig-quality').innerText = t.quality;
 
       // Same estimate mirrored above the tower count on the tactical map
       const mapSig = document.getElementById('map-signal-pill');
       if (mapSig) {
-        mapSig.innerText = `📶 Est. ${t.rsrp_dbm} dBm · ${t.quality} · auto-${(ENV_DISPLAY[detectedEnv] || 'Outdoor').toLowerCase()}`;
+        mapSig.innerText = `📶 Est. ≈${Math.round(t.rsrp_dbm)} dBm (${unc}) · ${t.quality} · auto-${(ENV_DISPLAY[detectedEnv] || 'Outdoor').toLowerCase()} · tower ${t.distance_mi} mi`;
       }
 
       const roamEl = document.getElementById('target-roaming');
@@ -1542,7 +1635,8 @@
         </div>
         <div class="tower-overlay-row"><span class="tower-overlay-key">Band</span><span class="tower-overlay-val">${escapeHtml(t.band || t.radio)}</span></div>
         <div class="tower-overlay-row"><span class="tower-overlay-key">Distance</span><span class="tower-overlay-val">${distMi} mi (${distFt} ft)</span></div>
-        <div class="tower-overlay-row"><span class="tower-overlay-key">${escapeHtml(t.env_label || 'Est. Signal')}</span><span class="tower-overlay-val">${escapeHtml(t.rsrp_dbm)} dBm [${escapeHtml(t.quality)}]</span></div>
+        <div class="tower-overlay-row"><span class="tower-overlay-key">${escapeHtml(t.env_label || 'Est. Signal')}</span><span class="tower-overlay-val">≈${escapeHtml(Math.round(t.rsrp_dbm))} dBm ${t.rsrp_uncertainty_db ? '±' + escapeHtml(t.rsrp_uncertainty_db) : ''} [${escapeHtml(t.quality)}]</span></div>
+        <div class="tower-overlay-notes">Modeled from distance + assumed ${escapeHtml(t.serving_band || 'band')} + auto environment — not a measurement; your phone's real signal can differ.</div>
         <div class="tower-overlay-row"><span class="tower-overlay-key">Coords</span><span class="tower-overlay-val">${Number(t.lat).toFixed(4)}, ${Number(t.lon).toFixed(4)}</span></div>
         ${t.roaming ? `<div class="roaming-badge">🌐 ${escapeHtml(t.roaming_label)}</div>` : ''}
         ${sourceNoteHtml(t)}
@@ -1659,9 +1753,9 @@
       const other = data.other_carriers_in_bbox || 0;
       const osm = data.osm_status || 'cached';
 
-      let parts = [`📡 ${shown}${total > shown ? `/${total}` : ''} towers (Z${zoom})`];
+      let parts = [`📡 ${shown}${total > shown ? `/${total}` : ''} tower${shown === 1 && total <= 1 ? '' : 's'} (Z${Math.round(zoom * 10) / 10})`];
 
-      if (shown === 0 && other > 0) {
+      if (other > 0 && (shown === 0 || shown <= 2)) {
         parts.push(`· ${other} other-carrier in view`);
       } else if (osm === 'zoom_in_to_fetch' && shown === 0) {
         parts.push('· Zoom in (Z9+) for live OSM towers');
@@ -1672,7 +1766,7 @@
       }
 
       let html = escapeHtml(parts.join(' '));
-      if (shown === 0 && other > 0 && selectedCarrier !== 'ALL') {
+      if (shown <= 2 && other > 0 && selectedCarrier !== 'ALL') {
         html += ` <button type="button" class="map-status-action" onclick="window.switchToAllCarriers()">SHOW ALL</button>`;
       }
       el.innerHTML = html;
@@ -1683,6 +1777,7 @@
         p.classList.toggle('active', p.getAttribute('data-carrier') === 'ALL');
       });
       selectedCarrier = 'ALL';
+      heatmapTowers = [];
       loadTowers();
       loadTowersForCurrentView();
     };
@@ -1707,6 +1802,15 @@
         const res = await fetch(url, { signal: mapAbortController.signal });
         const data = await res.json();
         mapTowers = data.towers || [];
+        const byId = new Map(heatmapTowers.map(t => [String(t.id), t]));
+        for (const t of mapTowers) byId.set(String(t.id), t);
+        heatmapTowers = [...byId.values()];
+        if (heatmapTowers.length > 300) {
+          heatmapTowers.sort((a, b) =>
+            haversineMeters(userPos.lat, userPos.lon, a.lat, a.lon) -
+            haversineMeters(userPos.lat, userPos.lon, b.lat, b.lon));
+          heatmapTowers = heatmapTowers.slice(0, 300);
+        }
         renderMapTowers();
         markHeatmapReady();
         updateMapStatusBadge(data, zoom);
@@ -1728,12 +1832,12 @@
         const data = await res.json();
         radarTowers = data.towers || [];
 
-        radarTowers.sort((a, b) => {
-          const a5 = a.radio.includes('5G') ? 0 : 1;
-          const b5 = b.radio.includes('5G') ? 0 : 1;
-          if (a5 !== b5) return a5 - b5;
-          return a.distance_m - b.distance_m;
-        });
+        // Strongest estimated signal wins (5G +5 dB preference, like a
+        // phone preferring NR when close) — not nearest-5G-first, which
+        // aimed the radar at a far weak 5G site over a strong near LTE
+        // one and made the estimate look broken (Dec 31, 2026).
+        const score = (t) => t.rsrp_dbm + (t.radio.includes('5G') ? 5 : 0);
+        radarTowers.sort((a, b) => (score(b) - score(a)) || (a.distance_m - b.distance_m));
 
         if (radarTowers.length > 0) {
           updateTelemetryUI(radarTowers[0]);
@@ -1745,24 +1849,37 @@
     const ENV_ATTEN_JS = { outdoor: 0, indoor: 18, deep: 30 };
     const ENV_DISPLAY = { outdoor: 'Outdoor', indoor: 'Indoor', deep: 'Deep indoor' };
 
-    function freqForBandJs(bandStr) {
+    // Mirror of server bands_for(): every band a site names. A phone camps
+    // on the strongest band offered, so the estimate prices each named
+    // band and takes the best (Dec 31, 2026 — the old single-frequency
+    // pick depended on substring-check order).
+    function freqsForBandJs(bandStr) {
       const b = bandStr || '';
-      if (b.includes('700') || b.includes('600') || b.includes('B12') || b.includes('B13') || b.includes('n71')) return 750.0;
-      if (b.includes('C-Band') || b.includes('3.7') || b.includes('n77')) return 3700.0;
-      if (b.includes('2.5') || b.includes('n41')) return 2500.0;
-      return 1900.0;
+      const found = [];
+      if (b.includes('C-Band') || b.includes('3.7') || b.includes('n77')) found.push(3700.0);
+      if (b.includes('2.5') || b.includes('n41')) found.push(2500.0);
+      if (b.includes('B30') || b.includes('WCS')) found.push(2350.0);
+      if (b.includes('B66') || b.includes('B4') || b.includes('AWS') || b.includes('n66')) found.push(2100.0);
+      if (b.includes('B2') || b.includes('PCS') || b.includes('n25')) found.push(1900.0);
+      if (b.includes('B14') || b.includes('FirstNet')) found.push(750.0);
+      if (b.includes('700') || b.includes('600') || b.includes('B12') || b.includes('B13') || b.includes('n71') || b.includes('n5') || b.includes('Low Band')) found.push(750.0);
+      if (b.includes('mmWave')) found.push(28000.0);
+      return found.length ? found : [1900.0];
     }
 
     function estimateRsrpJs(distM, bandStr, env) {
-      const f = freqForBandJs(bandStr);
       const d = Math.max(distM, 20.0);
-      const pl = 20 * Math.log10(f) + 32 * Math.log10(d) - 27.55;
-      const rsrp = 44.0 - pl - (ENV_ATTEN_JS[env] || 0);
-      return Math.max(Math.min(rsrp, -48.0), -125.0);
+      let best = -Infinity;
+      for (const f of freqsForBandJs(bandStr)) {
+        const pl = 20 * Math.log10(f) + 32 * Math.log10(d) - 27.55;
+        best = Math.max(best, 44.0 - pl - (ENV_ATTEN_JS[env] || 0));
+      }
+      return Math.max(Math.min(best, -48.0), -125.0);
     }
 
     function distForRsrpJs(targetRsrp, bandStr, env) {
-      const f = freqForBandJs(bandStr);
+      // Farthest reach is the lowest-frequency (strongest) band's.
+      const f = Math.min(...freqsForBandJs(bandStr));
       const pl = 44.0 - (ENV_ATTEN_JS[env] || 0) - targetRsrp;
       const logD = (pl - 20 * Math.log10(f) + 27.55) / 32.0;
       return Math.pow(10, logD);
@@ -1822,14 +1939,15 @@
         const m = this._map;
         const ctx = this._canvas.getContext('2d');
         ctx.clearRect(0, 0, this._canvas.width, this._canvas.height);
-        if (!coverageEnabled || !mapTowers || mapTowers.length === 0) return;
+        const sourceTowers = heatmapTowers.length ? heatmapTowers : mapTowers;
+        if (!coverageEnabled || !sourceTowers || sourceTowers.length === 0) return;
         // Best-server sampling (Dec 14 2026): each sampled cell is colored
         // by the STRONGEST tower's estimated RSRP there, at one flat alpha.
         // Overlapping towers can no longer stack into opaque blobs, and
         // red/green mean the same thing everywhere on the map.
         const bounds = m.getBounds().pad(0.35);
         const towers = [];
-        for (const t of mapTowers) {
+        for (const t of sourceTowers) {
           if (towers.length >= 150) break;
           if (!bounds.contains([t.lat, t.lon])) continue;
           towers.push({
@@ -1874,7 +1992,16 @@
       map = L.map('map', {
         zoomControl: false,
         attributionControl: false,
-        worldCopyJump: true
+        worldCopyJump: true,
+        // Pinch-zoom release POP (Andrew, Dec 31, 2026, same as before):
+        // Leaflet's default zoomSnap=1 lets the pinch scale freely, then
+        // snaps to the nearest whole zoom level on release — the map
+        // visibly jumps in or out. Fractional zoom keeps exactly where
+        // the fingers left it. bounceAtZoomLimits off kills the
+        // rubber-band snap past min/max zoom too.
+        zoomSnap: 0,
+        bounceAtZoomLimits: false,
+        wheelPxPerZoomLevel: 100
       }).setView([userPos.lat, userPos.lon], 13);
 
       map.createPane('coveragePane');
@@ -1882,13 +2009,16 @@
       coverageLayer = new CoverageLayer();
       if (coverageEnabled) coverageLayer.addTo(map);
 
-      darkLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 }).addTo(map);
+      // keepBuffer + no mid-zoom tile churn: tiles already on screen
+      // scale with the pinch instead of reloading/pop-in on release.
+      const tileOpts = { keepBuffer: 4, updateWhenZooming: false, updateWhenIdle: true };
+      darkLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, ...tileOpts }).addTo(map);
       darkLayer.once('load', () => { mapTilesReady = true; updateMapGate(); });
       // Fallback: a slow tile CDN must not hide a ready heatmap forever.
       setTimeout(() => { mapTilesReady = true; updateMapGate(); }, 8000);
       L.control.scale({ imperial: true, metric: false, position: 'bottomleft' }).addTo(map);
-      satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18 });
-      colorLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 });
+      satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, ...tileOpts });
+      colorLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, ...tileOpts });
 
       // Dynamic viewport bounding-box fetch on pan/zoom
       let mapMoveTimer = null;
@@ -1938,42 +2068,48 @@
     }
     document.getElementById('btn-toggle-tactical-layer').addEventListener('click', toggleTacticalLayer);
 
+    // Marker diffing (Dec 31, 2026): the old render tore down the whole
+    // cluster group and rebuilt every marker on each fetch, so after a
+    // pinch zoom all tower dots blinked/popped. Now the group persists
+    // and only added/removed towers change. The group is recreated only
+    // when the cluster-radius bucket flips.
+    let towerMarkerById = new Map();
+    let towerRingById = new Map();
+    let clusterBucket = null;
     function renderMapTowers() {
       if (!map) return;
-      if (towerMarkersGroup) {
-        map.removeLayer(towerMarkersGroup);
-        towerMarkersGroup = null;
-      }
-      if (towerRingsGroup) {
-        map.removeLayer(towerRingsGroup);
-        towerRingsGroup = null;
-      }
-
       const zoom = map.getZoom();
-      // Flat range rings are the fallback only when the coverage heatmap is off
-      const showRings = zoom >= 11 && mapTowers.length <= 80 && !coverageEnabled;
-      if (showRings) {
-        towerRingsGroup = L.layerGroup().addTo(map);
-      }
-
-      const useCluster = typeof L.markerClusterGroup === 'function';
-      if (useCluster) {
-        towerMarkersGroup = L.markerClusterGroup({
+      const bucket = zoom >= 12 ? 'near' : 'far';
+      if (!towerMarkersGroup || bucket !== clusterBucket) {
+        if (towerMarkersGroup) map.removeLayer(towerMarkersGroup);
+        clusterBucket = bucket;
+        towerMarkerById = new Map();
+        const useCluster = typeof L.markerClusterGroup === 'function';
+        towerMarkersGroup = useCluster ? L.markerClusterGroup({
           chunkedLoading: true,
-          maxClusterRadius: zoom >= 12 ? 32 : 48,
+          maxClusterRadius: bucket === 'near' ? 32 : 48,
           disableClusteringAtZoom: 14,
           spiderfyOnMaxZoom: true,
-          showCoverageOnHover: false
-        });
-      } else {
-        towerMarkersGroup = L.layerGroup();
+          showCoverageOnHover: false,
+          animate: false
+        }) : L.layerGroup();
+        towerMarkersGroup.addTo(map);
       }
-      towerMarkersGroup.addTo(map);
+      // Flat range rings are the fallback only when the coverage heatmap is off
+      const showRings = zoom >= 11 && mapTowers.length <= 80 && !coverageEnabled;
+      if (showRings && !towerRingsGroup) towerRingsGroup = L.layerGroup().addTo(map);
+      if (!showRings && towerRingsGroup) {
+        map.removeLayer(towerRingsGroup);
+        towerRingsGroup = null;
+        towerRingById = new Map();
+      }
 
+      const seen = new Set();
       mapTowers.forEach((t) => {
+        const key = String(t.id);
+        seen.add(key);
         const is5G = (t.radio || '').includes('5G');
-
-        if (showRings && towerRingsGroup) {
+        if (showRings && towerRingsGroup && !towerRingById.has(key)) {
           const covRing = L.circle([t.lat, t.lon], {
             radius: is5G ? 1400 : 2200,
             color: t.carrier_color,
@@ -1983,9 +2119,14 @@
             fillOpacity: 0.05,
             interactive: false
           });
+          towerRingById.set(key, covRing);
           towerRingsGroup.addLayer(covRing);
         }
-
+        if (towerMarkerById.has(key)) {
+          // Refresh the click target with the newest record for this tower.
+          towerMarkerById.get(key)._tower = t;
+          return;
+        }
         const dotSize = is5G ? 18 : 14;
         const borderStyle = is5G ? '2.5px solid #00ff88' : '1.5px solid #ffffff';
         const markerIcon = L.divIcon({
@@ -1994,18 +2135,29 @@
           iconSize: [dotSize, dotSize],
           iconAnchor: [dotSize / 2, dotSize / 2]
         });
-
-        const marker = L.marker([t.lat, t.lon], {
-          icon: markerIcon
-        });
-
+        const marker = L.marker([t.lat, t.lon], { icon: markerIcon });
+        marker._tower = t;
         marker.on('click', (e) => {
           L.DomEvent.stopPropagation(e);
-          openTowerStatsOverlay(t);
+          openTowerStatsOverlay(marker._tower);
         });
-
+        towerMarkerById.set(key, marker);
         towerMarkersGroup.addLayer(marker);
       });
+      for (const [key, marker] of [...towerMarkerById]) {
+        if (!seen.has(key)) {
+          towerMarkersGroup.removeLayer(marker);
+          towerMarkerById.delete(key);
+        }
+      }
+      if (towerRingsGroup) {
+        for (const [key, ring] of [...towerRingById]) {
+          if (!seen.has(key)) {
+            towerRingsGroup.removeLayer(ring);
+            towerRingById.delete(key);
+          }
+        }
+      }
 
       if (coverageLayer && map.hasLayer(coverageLayer)) coverageLayer.redraw();
     }
@@ -2069,6 +2221,7 @@
         document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
         e.currentTarget.classList.add('active');
         selectedCarrier = e.currentTarget.getAttribute('data-carrier');
+        heatmapTowers = []; // carrier change: heatmap union starts over
         loadTowers();
         if (map) loadTowersForCurrentView();
       });
